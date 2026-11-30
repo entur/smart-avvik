@@ -10,6 +10,12 @@
 # during a rolling deploy a new index.html can ask an old pod for an asset it doesn't have, and a
 # 404 marked immutable would stay in the browser for a year.
 
+# The request's path as sent, still percent-encoded, for building redirects (sso-true.conf). $uri
+# is decoded, and a decoded CR/LF in a Location header splits the response.
+map $request_uri $raw_path {
+    ~^(?<p>[^?]*) $p;
+}
+
 server {
     listen 8080;
     server_name _;
@@ -36,8 +42,9 @@ server {
         try_files $uri =404;
     }
 
-    # The SSO-gated pages (sso-true.conf), when SSO_REQUIRED is "true". After the assets location:
-    # regex locations match in file order, and the bundles need no session.
+    # The SSO-gated pages (sso-true.conf), when SSO_REQUIRED is on (sso-required.envsh reduces it to
+    # "true" or "false" first). After the assets location: regex locations match in file order, and
+    # the bundles need no session.
     include /etc/nginx/smart-avvik/sso-${SSO_REQUIRED}.[c]onf;
 
     # mime.types in this image has no entry for .webmanifest.

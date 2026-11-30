@@ -110,6 +110,24 @@ def test_the_gate_is_included_after_the_assets_and_switched_by_sso_required():
     assert "nginx/sso-true.conf" in dockerfile
 
 
+def test_nginx_reads_sso_required_as_the_api_does():
+    """sso.required() accepts several spellings; the template includes sso-${SSO_REQUIRED}.conf,
+    which only exists for "true". sso-required.envsh reduces the value first, so a spelling the
+    API reads as on can't leave the pages ungated while their APIs answer 401."""
+    truthy = _assigned_literal(_API / "sso.py", "_TRUTHY")
+    script = (_DEMO / "nginx" / "sso-required.envsh").read_text()
+    on = re.search(r"^\s*([\w|]+)\) SSO_REQUIRED=true ;;$", script, re.MULTILINE)
+    assert on, "sso-required.envsh has no case arm setting SSO_REQUIRED=true"
+    assert sorted(on.group(1).split("|")) == sorted(truthy), (on.group(1), truthy)
+    # Sourced only if executable, and only before the templates are rendered (20-envsubst-...).
+    install = re.search(
+        r"^COPY --chmod=0755 nginx/sso-required\.envsh /docker-entrypoint\.d/(\d+)-[\w.-]+\.envsh$",
+        (_DEMO / "Dockerfile").read_text(),
+        re.MULTILINE,
+    )
+    assert install and int(install.group(1)) < 20, "sso-required.envsh must run before 20-envsubst"
+
+
 def _run():
     tests = sorted(
         (name, fn) for name, fn in globals().items() if name.startswith("test_") and callable(fn)

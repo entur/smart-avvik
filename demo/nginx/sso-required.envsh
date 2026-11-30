@@ -1,0 +1,10 @@
+#!/bin/sh
+# Reduces SSO_REQUIRED to "true" or "false" the way sso.required() reads it: true, 1, yes or on,
+# any case and trimmed, is on, anything else off (test_web_image.py pins the list). The nginx
+# image's entrypoint sources /docker-entrypoint.d/*.envsh before rendering the templates, which
+# include sso-${SSO_REQUIRED}.conf.
+case "$(printf '%s' "${SSO_REQUIRED:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+  true|1|yes|on) SSO_REQUIRED=true ;;
+  *) SSO_REQUIRED=false ;;
+esac
+export SSO_REQUIRED

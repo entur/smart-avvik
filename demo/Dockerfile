@@ -66,6 +66,8 @@ FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5
 
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY nginx/swaps-dev.conf nginx/sso-true.conf /etc/nginx/smart-avvik/
+# Before 20-envsubst-on-templates.sh; the entrypoint sources only executable *.envsh files.
+COPY --chmod=0755 nginx/sso-required.envsh /docker-entrypoint.d/05-sso-required.envsh
 
 # Each bundle at the path its Vite `base` names. /rushvarsel is togmelding's bundle.
 COPY --from=frontends /build/disruptions/api/demo_static /srv/smart-avvik/demo

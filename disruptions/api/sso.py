@@ -235,7 +235,8 @@ def _gate(scope: Scope) -> Response | None:
     if not configured():
         # Required but unconfigured serves nothing rather than everything.
         return JSONResponse({"detail": "sso_required_but_not_configured"}, status_code=503)
-    if session_email(request.cookies.get(_COOKIE_NAME)):
+    cookie = request.cookies.get(_COOKIE_NAME)
+    if session_email(cookie):
         return None
     # A top-level browser navigation is sent to login and comes back; anything else — the SPAs'
     # own fetches, a curl — gets a plain 401. Same discriminator kix-docs' redirect middleware
@@ -243,7 +244,13 @@ def _gate(scope: Scope) -> Response | None:
     if request.method in ("GET", "HEAD") and "text/html" in request.headers.get("accept", ""):
         next_url = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(f"/auth/login?{urlencode({'next': next_url})}", status_code=302)
-    return JSONResponse({"detail": "sso_required"}, status_code=401)
+    response = JSONResponse({"detail": "sso_required"}, status_code=401)
+    if cookie:
+        # A cookie that no longer verifies (expired, or signed before SSO_SESSION_SECRET rotated)
+        # goes, or the web image's nginx, which only sees that a cookie exists, keeps serving the
+        # page shell; without it the next page load is sent to login.
+        response.delete_cookie(_COOKIE_NAME, path="/")
+    return response
 
 
 class RequireSSO:

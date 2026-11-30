@@ -3,8 +3,9 @@
 # Usage: check.sh <image>
 #
 # Runs as 101:101, the uid and gid the smart-avvik-web chart deploys with (the common chart sets
-# runAsUser, runAsGroup and fsGroup from one value). Two containers: prd with SSO on, dev with SSO
-# off. Every failure prints a FAIL line; nothing exits early on a failed curl or grep.
+# runAsUser, runAsGroup and fsGroup from one value). Two containers: prd with SSO on, spelled "1"
+# as sso.required() also accepts it (sso-required.envsh), and dev with SSO off. Every failure
+# prints a FAIL line; nothing exits early on a failed curl or grep.
 set -uo pipefail
 
 image=${1:?image}
@@ -60,7 +61,7 @@ expect_absent() { # description url header-regex
   if grep -qi -- "$3" <<<"$h"; then fail "$1: unexpected header matching '$3'"; fi
 }
 
-prd=$(start prd true) || { echo "FAIL: the prd container did not start"; exit 1; }
+prd=$(start prd 1) || { echo "FAIL: the prd container did not start"; exit 1; }
 dev=$(start dev false) || { echo "FAIL: the dev container did not start"; exit 1; }
 cookie=(-H "Cookie: smart_avvik_sso=present")
 
@@ -116,6 +117,11 @@ expect "root" "$prd/" 403
 expect "gated page without a session" "$prd/historikk/" 302 '^location: /auth/login?next=/historikk/&$'
 expect "gated query rides beside next" "$prd/demo/?from=A&to=B" 302 '^location: /auth/login?next=/demo/&from=A&to=B$'
 expect "gated bare prefix" "$prd/meldinger" 302 '^location: /auth/login?next=/meldinger&$'
+# The redirect is built from the raw path: a decoded %0d%0a would write a header into it.
+h=$(headers "$prd/demo/%0d%0aX-Injected:%20yes")
+grep -qi '^x-injected' <<<"$h" && fail "an encoded CR/LF in the path injects a response header"
+grep -qi '^location: /auth/login?next=/demo/%0d%0aX-Injected:%20yes&$' <<<"$h" \
+  || fail "the login redirect does not carry the raw path: $(grep -i '^location' <<<"$h")"
 expect "public page without a session" "$prd/varsel/" 200
 expect "public rushvarsel without a session" "$prd/rushvarsel/" 200
 gated_asset=$(curl -s "${cookie[@]}" "$prd/historikk/" | grep -o '/historikk/assets/[^"]*\.js' | head -1 || true)

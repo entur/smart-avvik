@@ -191,6 +191,23 @@ def test_api_fetch_gets_401():
         assert response.status_code == 401
 
 
+def test_a_401_clears_a_cookie_that_no_longer_verifies():
+    """nginx gates the pages on the cookie's presence only (demo/nginx/sso-true.conf), so a cookie
+    signed before SSO_SESSION_SECRET rotated must go, or the next page load serves the shell again
+    instead of sending the browser to login."""
+    client = _app()
+    with _env(**_ENV_ON):
+        stale = {sso._COOKIE_NAME: "not-a-valid-session"}
+        response = client.get("/historikk-api/summary", headers={"accept": "application/json"}, cookies=stale)
+        assert response.status_code == 401
+        cleared = response.headers.get("set-cookie", "")
+        assert cleared.startswith(f"{sso._COOKIE_NAME}=") and "Max-Age=0" in cleared, cleared
+        assert "Path=/" in cleared, cleared
+        # No cookie, nothing to clear.
+        response = client.get("/historikk-api/summary", headers={"accept": "application/json"})
+        assert "set-cookie" not in response.headers
+
+
 def test_options_is_exempt():
     """The middleware runs outside CORSMiddleware, so gating preflights would 401 them before
     CORS could answer. No route serves OPTIONS here, so pass-through reads as 405, not 401/503."""

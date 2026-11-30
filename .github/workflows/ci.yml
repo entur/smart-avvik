@@ -283,3 +283,6 @@ jobs:
     secrets: inherit
     with:
       image_artifact: ${{ needs.docker-web.outputs.image_artifact }}
+      # Its own SARIF analysis, or its upload and the API scan's replace each other. The API scan
+      # keeps the default so its existing alerts stay attached.
+      category: smart-avvik-web
