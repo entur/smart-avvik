@@ -167,6 +167,10 @@ class CallPred:
     # above, so a table built before them, and every hand-written call in the suites, still loads.
     p_arr_ge5: float | None = None
     p_dep_ge5: float | None = None
+    # The ET extra journey that runs this call although the dated train is cancelled here
+    # (rail_calls_planned_today.sql `replaced`, 2026-11-30); None everywhere else, and on a table
+    # built before the column. Read per RIDE, by :func:`replaced_ride`.
+    replaced_by: str | None = None
 
 
 class StopPrediction(BaseModel):
@@ -795,6 +799,19 @@ def _destination_call(bcall: CallPred, destinations: Destinations) -> CallPred |
     )[1]
 
 
+def replaced_ride(boarding: str | None, alighting: str | None) -> bool:
+    """Whether one ET extra journey runs this ride in place of the dated train: the two calls'
+    `replaced_by` (pass the boarding call's twice for a ride with no alighting call), both set and
+    the same. The extra is a train of its own in the snapshot and answers the ride, so the dated
+    train must not: R31 242 on 2026-11-25 was «innstilt» at Tøyen and Oslo S in ET and left Tøyen
+    at 07:00 as `242_ROA-OSL_2026-11-25_ExtraJourney`. One end replaced and the other not is still
+    the dated train's ride, and cancelled: boarding at Gran, which a bus served, for Oslo S.
+
+    `_trip_cells` and `journey_status._trains` both ask this, so the alerts and the strip cannot
+    disagree about which train a ride is on."""
+    return boarding is not None and alighting == boarding
+
+
 def _trip_cells(
     scope: dict[str, list[CallPred]],
     from_stop: str,
@@ -918,6 +935,8 @@ def _trip_cells(
                     # No usable alighting call: either the train never reaches `to_stop` in the
                     # travel direction, or it does but nobody may get off there.
                     continue
+            if replaced_ride(bcall.replaced_by, bcall.replaced_by if acall is None else acall.replaced_by):
+                continue  # an extra journey runs this ride, and is its own train here
             eligible.append((bcall, acall))
 
         # Per line, keep one eligible train per the selection strategy.

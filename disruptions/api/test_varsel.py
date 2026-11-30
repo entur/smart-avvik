@@ -87,6 +87,8 @@ class FakeCall:
     p_dep_ge20: float | None = None
     # The stops the situation's message names. Empty, like CallPred's default, reads as "about the ride".
     affected_stops: frozenset[str] = frozenset()
+    # The extra journey that runs this call (`impact.replaced_ride`). None, like CallPred's default.
+    replaced_by: str | None = None
 
 
 def _journey(begin="07:00", end="09:00", days=(0, 1, 2, 3, 4)):

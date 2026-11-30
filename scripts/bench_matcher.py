@@ -100,6 +100,7 @@ class BenchCall:
     has_situation: bool = True
     boarding_allowed: bool = True
     alighting_allowed: bool = True
+    replaced_by: str | None = None
 
 
 def stop_ref(i: int) -> str:

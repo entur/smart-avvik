@@ -70,6 +70,11 @@ test('a train taken out of the plan says so, never «innstilt», before and afte
 test('the label names the line, the time and what is known', () => {
   assert.equal(circleLabel(train('07:18', { state: 'confirmed', level: 'red', cancelled: true })), 'L1 07:18, innstilt');
   assert.equal(circleLabel(train('07:18', { level: 'red', cancelled: true })), 'L1 07:18, meldt innstilt');
+  // 2026-11-30: a train cancelled in ET with a replacement bus under its number says so too.
+  assert.equal(
+    circleLabel(train('07:18', { level: 'red', cancelled: true, bus_for_train: true })),
+    'L1 07:18, meldt innstilt, buss for tog',
+  );
   assert.equal(
     circleLabel(train('08:11', { line: 'VYG:Line:R13', state: 'unknown', level: 'grey' })),
     'R13 08:11, ikke vurdert',

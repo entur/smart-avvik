@@ -97,10 +97,14 @@ class PlannedCall:
     call_source: str | None
     boarding_allowed: bool = True
     alighting_allowed: bool = True
-    #: A removed train's replacement bus (`rail_calls_removed_today.bus_for_train`); False elsewhere.
+    #: Vy has set up a replacement bus for this cancelled call's train: a removed train's
+    #: (`rail_calls_removed_today.bus_for_train`) or, since 2026-11-30, a train ET cancelled
+    #: (`rail_calls_planned_today.bus_for_train`). False elsewhere.
     bus_for_train: bool = False
     #: The stop name, on the terminus call only (the spine query nulls it everywhere else).
     destination: str | None = None
+    #: The ET extra journey that runs this cancelled call (`impact.CallPred.replaced_by`).
+    replaced_by: str | None = None
 
 
 class CallTable:
@@ -182,7 +186,10 @@ class TrainStatus(BaseModel):
         "it, and no cancellation was published. Always `cancelled` too. False on a trip, whose "
         "ridden leg out of the plan is `trip.problem.kind` `leg_removed`."
     )
-    bus_for_train: bool = Field(description="A removed train Vy has set up a replacement bus for.")
+    bus_for_train: bool = Field(
+        description="A cancelled or removed train Vy has set up a replacement bus for; false on every "
+        "other train."
+    )
     destination: str | None = Field(
         default=None, description="Where the train terminates, as a departure board names it: `Hamar`."
     )
@@ -447,7 +454,7 @@ def _trains(
             ),
             None,
         )
-        if a is not None:
+        if a is not None and not impact.replaced_ride(b.replaced_by, a.replaced_by):
             found[key] = (b, a)
     return sorted(found.values(), key=lambda pair: (pair[0].aimed_dep, pair[0].jkey))
 
@@ -615,7 +622,7 @@ def _status(
         return TrainStatus(
             **{**common, "impact_probability": 1.0, "alert_worthy": True,
                "observed_at": b.aimed_dep if passed else None,
-               "removed_from_plan": removed, "bus_for_train": removed and b.bus_for_train},
+               "removed_from_plan": removed, "bus_for_train": b.bus_for_train or a.bus_for_train},
             state="confirmed" if passed else "predicted",
             level="red",
             cancelled=True,

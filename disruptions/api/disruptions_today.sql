@@ -6,9 +6,9 @@
 --
 -- create_disruptions_initial.sql does the full 2-year build of disruptions.disruptions_initial
 -- (the training population). This script applies the SAME first-version feature snapshot and
--- reopening/impact labelling, but scoped to today's SIRI-SX partitions only
--- (DATE(_PARTITIONTIME) = CURRENT_DATE() plus the unpartitioned streaming buffer, participantRef =
--- 'NSB'). It is a plain CREATE OR
+-- reopening/impact labelling, but scoped to today's SIRI-SX partition (DATE(_PARTITIONTIME) =
+-- CURRENT_DATE() plus the unpartitioned streaming buffer, participantRef IN ('NSB', 'SJN')), and to
+-- yesterday's for a situation nothing today has touched (see `all_versions`). It is a plain CREATE OR
 -- REPLACE over today's partition — no EXECUTE IMMEDIATE, no 2-year scan, no dedup against the
 -- training table.
 --
@@ -57,8 +57,20 @@ WITH all_versions AS (
     ) AS named_stops
   FROM `ent-anshar-prd.realtime.siri_realtime_sx_production`
   -- `OR _PARTITIONTIME IS NULL` reads the streaming buffer too (see last_ingestion_time.sql).
-  WHERE (DATE(_PARTITIONTIME) = CURRENT_DATE() OR _PARTITIONTIME IS NULL)
+  WHERE (DATE(_PARTITIONTIME) BETWEEN DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY) AND CURRENT_DATE()
+         OR _PARTITIONTIME IS NULL)
     AND participantRef IN ('NSB', 'SJN')
+  -- YESTERDAY'S partition only for a situation with no version today (2026-11-30). Vy publishes the
+  -- next morning's «Innstilt A–B» messages the evening before and does not send them again, so at
+  -- 00:00 UTC they left this table: R31 240/242/270 on 2026-11-25, announced at 19:39Z the day
+  -- before, lost their message at 01:00 Oslo, our ET relay took over under a new situation id, and
+  -- two registered devices were pushed a second time at 01:02. A situation that HAS a version today
+  -- keeps today's versions only, as before: Vy re-sends a multi-day closure under one number
+  -- («Stengt: Roa–Gjøvik», c53e3391, 23-29 Nov), and its first version yesterday would move the
+  -- onset back a day and end its 12 h reach (predict_calls.sql `base`) early this morning.
+  QUALIFY (DATE(_PARTITIONTIME) = CURRENT_DATE() OR _PARTITIONTIME IS NULL)
+       OR NOT LOGICAL_OR(DATE(_PARTITIONTIME) = CURRENT_DATE() OR _PARTITIONTIME IS NULL)
+              OVER (PARTITION BY participantRef, situationNumber)
 ),
 -- First version = feature snapshot AND clock start (onset).
 first_version AS (

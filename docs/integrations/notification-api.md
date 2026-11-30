@@ -846,7 +846,8 @@ instant: draw the «now» marker against it, not against the device clock.
 from today's timetable, with no cancellation published, carries `removed_from_plan: true` and is
 `cancelled` and `red` like any cancellation, ring before its time and filled after. Say «tatt ut av
 rutetabellen» for it rather than «innstilt»: the operator's own channels show no cancellation.
-`bus_for_train` is true when Vy has set up a replacement bus for it. Each train's `mode` is its
+`bus_for_train` is true when Vy has set up a replacement bus for it, and since 2026-11-30 also on a
+train Vy has cancelled in its real-time data and set up a bus for («innstilt, buss for tog»). Each train's `mode` is its
 line's transport mode, as on journey-alerts: `rail` for every direct train this read lists today.
 
 **A departure with a change** (since 2026-10-28) is one row with `trip` set, under its first leg:

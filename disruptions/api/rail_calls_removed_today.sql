@@ -224,7 +224,10 @@ restricted AS (
                   REGEXP_EXTRACT(lineRef, r'([^:]+)$') AS line
   FROM `disruptions.rail_calls_planned_today`
   -- trains: Vy's numbered DatedServiceJourneys, SJN's '<number>:<date>'
-  WHERE REGEXP_CONTAINS(jkey, r'ServiceJourney:\d+[-_]') OR REGEXP_CONTAINS(jkey, r'^\d+:')
+  WHERE (REGEXP_CONTAINS(jkey, r'ServiceJourney:\d+[-_]') OR REGEXP_CONTAINS(jkey, r'^\d+:'))
+    -- the dated timetable only: an ET extra journey (planned table, since 2026-11-30) is a one-day
+    -- stand-in and says nothing about which stretches a line sells as boarding-only
+    AND NOT IFNULL(extra_journey, FALSE)
   QUALIFY stop_order > MIN(stop_order) OVER (PARTITION BY jkey)
       AND stop_order < MAX(stop_order) OVER (PARTITION BY jkey)
       AND (NOT boarding_allowed OR NOT alighting_allowed)

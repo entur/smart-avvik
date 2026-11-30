@@ -146,6 +146,9 @@ base AS (
     -- lacks -- fails the scoring job. `impact._trip_cells` is the reader: without these two, a
     -- long-distance train whose local calls are boarding-only was offered as somebody's trip.
     r.boarding_allowed, r.alighting_allowed,
+    -- The extra journey that runs this cancelled call (rail_calls_planned_today.sql `replaced`).
+    -- Served only, like the two above; `impact._trip_cells` reads it per RIDE.
+    r.replaced_by,
     COALESCE(r.aimed_dep, r.aimed_arr) AS call_ts,
     IFNULL(a.status, 'other') AS status,
     IFNULL(a.planned, FALSE)  AS planned,
@@ -163,6 +166,11 @@ base AS (
   FROM aff AS a
   JOIN `disruptions.rail_calls_planned_today` AS r USING (jkey)
   WHERE (r.aimed_dep IS NOT NULL OR r.aimed_arr IS NOT NULL)
+    -- Not a Vy replacement bus filed under a train line (`DatedServiceJourney:BUS-244_...`): the
+    -- rail heads have no business scoring a bus timetable (2026-11-25: 38 such buses scored, two
+    -- calls at 0.95). Neither branch below serves one either. They stay in `observed`, which
+    -- training's rail_calls fed them into too.
+    AND NOT REGEXP_CONTAINS(r.jkey, r'ServiceJourney:BUS-')
     AND TIMESTAMP_DIFF(COALESCE(r.aimed_dep, r.aimed_arr), a.onset_ts, MINUTE) BETWEEN 0 AND 720
 ),
 -- ---- CALLS NO SITUATION NAMED ----------------------------------------------------------------
@@ -197,6 +205,7 @@ nosx_base AS (
     r.dep_delay_min AS et_dep_delay_min,
     r.call_source,
     r.boarding_allowed, r.alighting_allowed,
+    r.replaced_by,
     COALESCE(r.aimed_dep, r.aimed_arr) AS call_ts,
     'none' AS status,
     FALSE  AS planned,
@@ -214,6 +223,7 @@ nosx_base AS (
     ON c.jkey = r.jkey AND c.stop_order = r.stop_order
   WHERE c.jkey IS NULL
     AND NOT COALESCE(r.call_cancelled, FALSE)
+    AND NOT REGEXP_CONTAINS(r.jkey, r'ServiceJourney:BUS-')
     AND (r.aimed_dep IS NOT NULL OR r.aimed_arr IS NOT NULL)
     AND TIMESTAMP_DIFF(COALESCE(r.aimed_dep, r.aimed_arr), CURRENT_TIMESTAMP(), MINUTE)
         BETWEEN -60 AND 720
@@ -225,8 +235,13 @@ allbase AS (
   UNION ALL
   SELECT *, FALSE AS has_situation FROM nosx_base
 ),
+-- The line and network averages below leave the EXTRA journeys out (2026-11-30): training's
+-- rail_calls never had them (create_rail_calls.sql keeps dated refs only) and counted the dated
+-- train they stand in for as cancelled, which this table still does. `own` keeps them, because an
+-- extra's own earlier stops are the one thing that says how late it is running.
 observed AS (
-  SELECT lineRef, jkey, stop_order, aimed_dep, dep_delay_min, COALESCE(call_cancelled, FALSE) AS call_cancelled
+  SELECT lineRef, jkey, stop_order, aimed_dep, dep_delay_min, COALESCE(call_cancelled, FALSE) AS call_cancelled,
+         IFNULL(extra_journey, FALSE) AS extra_journey
   FROM `disruptions.rail_calls_planned_today`
   WHERE COALESCE(call_cancelled, FALSE) OR dep_delay_min IS NOT NULL
 ),
@@ -243,6 +258,7 @@ linepre AS (
     ON r.lineRef = p.lineRef
    AND r.aimed_dep >= TIMESTAMP_SUB(p.onset_ts, INTERVAL 60 MINUTE)
    AND r.aimed_dep <  p.onset_ts
+  WHERE NOT r.extra_journey
   GROUP BY 1, 2
 ),
 netpre AS (
@@ -256,7 +272,7 @@ netpre AS (
   -- Vy only: training's network is rail_calls, which is Vy. The planned table also carries SJ
   -- Norge since KIX-39, and letting its trains into this average would move every NSB
   -- situation's net_pre_* away from what the heads were fit on.
-  WHERE r.lineRef LIKE 'VYG:%'
+  WHERE r.lineRef LIKE 'VYG:%' AND NOT r.extra_journey
   GROUP BY 1
 ),
 -- The moment `observed` was read: when rail_calls_planned_today was built, not now. That table is rebuilt on a
@@ -278,6 +294,7 @@ linenow AS (
   FROM observed
   WHERE aimed_dep >= TIMESTAMP_SUB((SELECT t FROM asof), INTERVAL 60 MINUTE)
     AND aimed_dep <  (SELECT t FROM asof)
+    AND NOT extra_journey
   GROUP BY 1
 ),
 -- Keyed per CALL, not per (situation, call): the join reads only the train's own earlier stops,
@@ -784,7 +801,7 @@ et_cancelled AS (
   SELECT
     r.jkey, r.lineRef, r.stop_place, r.stop_name, r.stop_order,
     r.aimed_dep, r.aimed_arr, r.dep_delay_min, r.call_source,
-    r.boarding_allowed, r.alighting_allowed, r.bus_for_train,
+    r.boarding_allowed, r.alighting_allowed, r.bus_for_train, r.replaced_by,
     -- The cancelled stretch, for the summary. Computed over EVERY cancelled call of the journey
     -- rather than over what the anti-join below happens to leave, so the headline describes the
     -- disruption and not the leftovers. IGNORE NULLS because stop_name arrives through a LEFT JOIN
@@ -793,12 +810,12 @@ et_cancelled AS (
     LAST_VALUE(r.stop_name IGNORE NULLS)  OVER seg AS seg_to
   FROM (
     SELECT jkey, lineRef, stop_place, stop_name, stop_order, aimed_dep, aimed_arr, dep_delay_min,
-           call_source, boarding_allowed, alighting_allowed, FALSE AS bus_for_train
+           call_source, boarding_allowed, alighting_allowed, IFNULL(bus_for_train, FALSE) AS bus_for_train, replaced_by
     FROM `disruptions.rail_calls_planned_today`
-    WHERE call_cancelled
+    WHERE call_cancelled AND NOT REGEXP_CONTAINS(jkey, r'ServiceJourney:BUS-')
     UNION ALL
     SELECT jkey, lineRef, stop_place, stop_name, stop_order, aimed_dep, aimed_arr, dep_delay_min,
-           call_source, boarding_allowed, alighting_allowed, bus_for_train
+           call_source, boarding_allowed, alighting_allowed, bus_for_train, CAST(NULL AS STRING)
     FROM `disruptions.rail_calls_removed_today`
   ) AS r
   WHERE (r.aimed_dep IS NOT NULL OR r.aimed_arr IS NOT NULL)
@@ -1008,7 +1025,8 @@ SELECT
   -- from `et_declared_cancelled` so this table still says which feed said what. Situation rows only:
   -- a call of the stretch outside the message's 12 h window has just its no-SX row, and a certainty
   -- under «Mulig avvik» / «Ingen situasjonsmelding er publisert» would contradict itself.
-  (s.has_situation AND sxc.jkey IS NOT NULL) AS sx_declared_cancelled
+  (s.has_situation AND sxc.jkey IS NOT NULL) AS sx_declared_cancelled,
+  s.replaced_by
 FROM scored AS s
 -- Situation description for serving. GROUP BY guarantees one row per situationNumber, so this
 -- join can never fan out the scored calls even if the source ever carries a duplicate.
@@ -1055,7 +1073,9 @@ SELECT
     WHEN e.call_source = 'removed' THEN
       'Toget går vanligvis på denne ukedagen, men finnes ikke i dagens rutetabell.'
       || IF(e.bus_for_train, ' Vy har satt opp buss for tog.', '')
+    -- A replacement bus under this train's number (rail_calls_planned_today.sql `bus_trains`).
     ELSE 'Avgangen er markert innstilt i operatørens sanntidsdata.'
+      || IF(e.bus_for_train, ' Vy har satt opp buss for tog.', '')
   END AS description,
   -- No SX message means no creationTime, so there is no onset to state and nothing to measure from.
   -- NULL rather than CURRENT_TIMESTAMP(), which would be the build time -- not when anybody declared
@@ -1117,6 +1137,7 @@ SELECT
       "The train usually runs on this weekday, but is not in today's timetable."
       || IF(e.bus_for_train, ' Vy has set up rail replacement buses.', '')
     ELSE "The departure is marked as cancelled in the operator's real-time data."
+      || IF(e.bus_for_train, ' Vy has set up rail replacement buses.', '')
   END AS description_en,
   CASE
     WHEN e.call_source = 'removed'              THEN 'Teken ut av rutetabellen i dag'
@@ -1129,10 +1150,12 @@ SELECT
       'Toget går vanlegvis på denne vekedagen, men finst ikkje i rutetabellen i dag.'
       || IF(e.bus_for_train, ' Vy har sett opp buss for tog.', '')
     ELSE 'Avgangen er markert som innstilt i sanntidsdata frå operatøren.'
+      || IF(e.bus_for_train, ' Vy har sett opp buss for tog.', '')
   END AS description_nn,
   -- No operator message, so no report type and no stops it names.
   CAST(NULL AS STRING)  AS report_type,
   ARRAY<STRING>[]       AS affected_stops,
   -- ET's own declaration already carries these rows; no message is behind them.
-  FALSE                 AS sx_declared_cancelled
+  FALSE                 AS sx_declared_cancelled,
+  e.replaced_by
 FROM et_only AS e;
