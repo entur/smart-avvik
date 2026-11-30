@@ -191,6 +191,23 @@ def test_api_fetch_gets_401():
         assert response.status_code == 401
 
 
+def test_a_401_clears_a_cookie_that_no_longer_verifies():
+    """nginx gates the pages on the cookie's presence only (demo/nginx/sso-true.conf), so a cookie
+    signed before SSO_SESSION_SECRET rotated must go, or the next page load serves the shell again
+    instead of sending the browser to login."""
+    client = _app()
+    with _env(**_ENV_ON):
+        stale = {sso._COOKIE_NAME: "not-a-valid-session"}
+        response = client.get("/historikk-api/summary", headers={"accept": "application/json"}, cookies=stale)
+        assert response.status_code == 401
+        cleared = response.headers.get("set-cookie", "")
+        assert cleared.startswith(f"{sso._COOKIE_NAME}=") and "Max-Age=0" in cleared, cleared
+        assert "Path=/" in cleared, cleared
+        # No cookie, nothing to clear.
+        response = client.get("/historikk-api/summary", headers={"accept": "application/json"})
+        assert "set-cookie" not in response.headers
+
+
 def test_options_is_exempt():
     """The middleware runs outside CORSMiddleware, so gating preflights would 401 them before
     CORS could answer. No route serves OPTIONS here, so pass-through reads as 405, not 401/503."""
@@ -282,6 +299,28 @@ def test_login_with_live_session_skips_auth0():
         response = client.get("/auth/login?next=/historikk", cookies=_session_cookie())
         assert response.status_code == 302
         assert response.headers["location"] == "/historikk"
+
+
+def test_login_carries_the_pages_query_into_next():
+    """nginx (demo/nginx/sso-true.conf) can't encode the query into `next`, so it sends it beside
+    it; /demo's shareable links must survive the login round trip."""
+    client = _app()
+    with _env(**_ENV_ON):
+        response = client.get(
+            "/auth/login?next=/demo/&from=NSR:StopPlace:1&to=NSR:StopPlace:2&start=2026-04-14T19:30",
+            cookies=_session_cookie(),
+        )
+        target = urlsplit(response.headers["location"])
+        assert target.path == "/demo/"
+        assert parse_qs(target.query) == {
+            "from": ["NSR:StopPlace:1"], "to": ["NSR:StopPlace:2"], "start": ["2026-04-14T19:30"],
+        }
+        # Without a session the same target rides in the signed state.
+        params = parse_qs(urlsplit(client.get("/auth/login?next=/demo/&from=A").headers["location"]).query)
+        assert sso._unpack("state", params["state"][0])["next"] == "/demo/?from=A"
+        # Extra parameters never turn a rejected next into an absolute one.
+        response = client.get("/auth/login?next=//evil.example/&x=1", cookies=_session_cookie())
+        assert response.headers["location"] == "/"
 
 
 def test_next_is_relative_only():

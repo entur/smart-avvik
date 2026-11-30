@@ -128,7 +128,8 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   and the dataset itself is **not** a Terraform resource — the app creates it at startup and CTASes
   into it, so `dataset_id` stays a literal string.
 - **The internal surfaces are behind Entur SSO** (`disruptions/api/sso.py`; `/historikk`,
-  `/meldinger`, `/rushhistorikk` and `/demo`, pages and APIs both — `sso.PROTECTED_PREFIXES` is the
+  `/meldinger`, `/rushhistorikk` and `/demo`, pages and APIs both (the pages, once served by the web
+  image, by nginx's cookie check; see below) — `sso.PROTECTED_PREFIXES` is the
   list, pinned exactly by `test_sso.py`; everything traveller-facing stays public). OIDC
   authorization-code flow against **Auth0's partner tenant** (`partner.<dev|staging|>.entur.org`,
   Entra-federated through the `entur-waad` connection), which is the official route per Team
@@ -154,6 +155,35 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   with no server-side store; `/auth/logout` also ends the Auth0 session (`/v2/logout`, never
   `federated`, which would sign the person out of Microsoft 365). Local runs use
   `http://localhost:8000/auth/callback`, registered on the dev application only.
+- **The front-ends have their own image too** (`demo/Dockerfile`, context `demo/`, artifact
+  `smart-avvik-web`): nginx serving each bundle at its Vite `base`, with `demo/nginx/` reproducing
+  `_VersionedStaticFiles`' cache policy (an asset's 404 is never marked immutable) and the dev icon
+  swap. deployment-config deploys it as release `smart-avvik-web`, and the API release's public
+  ingress (in deployment-config's `helm/smart-avvik/env/values-kub-ent-<env>.yaml`) sends the six
+  page prefixes there and everything else, through `/`, to the API, so pages and APIs share one
+  host and the SSO cookie and service worker are unchanged. **The SSO pages are gated by nginx on
+  the cookie's presence** (`demo/nginx/sso-true.conf`, on while the release's `SSO_REQUIRED` is
+  "true"): nginx can see the cookie but not verify it, so a forged or stale one gets the page
+  shell, whose APIs still answer 401. It sends the page's query beside `next` and
+  `sso._next_with_query` puts it back, which /demo's shareable links need. `demo/nginx/check.sh
+  <image>` runs the image and checks all of it (CI's `docker-web-check`); `test_web_image.py` pins
+  the image's sources to `main._DEV_VARSEL_ASSETS`, `sso.PROTECTED_PREFIXES`, the Vite bases and
+  the root Dockerfile's node stages. Locally: `docker build -t web -f demo/Dockerfile demo &&
+  demo/nginx/check.sh web`; for the login round trip, run uvicorn with SSO configured and use
+  `http://localhost:8000/<page>/`, which the API still serves.
+  **Adding a page or an API path**: a new API prefix needs nothing outside this repository (the
+  ingress sends `/` to the API) unless it starts with a page prefix (`/varsel...`), which must then
+  be listed beside the six `*-api` entries, since Traefik's Prefix match is character-wise. A new
+  page needs its node stage in both Dockerfiles, its `COPY` in `demo/Dockerfile`, its prefix and
+  its `-api` sibling in both environments' ingress lists and in `routing_render.sh` there, and, if
+  gated, its prefix in `sso.PROTECTED_PREFIXES` and `sso-true.conf`; `test_web_image.py` and
+  `routing_render.sh` fail on the halves they can see.
+  **Transition**: until that routing is live in prd, the API image still builds and mounts the same
+  bundles below, so CI builds the front-ends twice. The follow-up removes the root Dockerfile's node
+  stages, the mounts in `main.py`, `test_static_cache.py` and the Dockerfile-parity check in
+  `test_web_image.py`; moves the Vite `outDir`s from `disruptions/api/<x>_static` to `dist/`
+  together with `demo/Dockerfile`'s `COPY`s and the `build.sh` comments; and turns the web build's
+  layer cache back on in `ci.yml` (off because gha-docker gives both builds one cache scope).
 - **Front-ends are built into the image**, not committed: the Dockerfile's node stage runs each
   app's `npm ci && npm run build`, and Vite writes into
   `disruptions/api/{demo,varsel,historikk,meldinger,togmelding,rushhistorikk}_static/` (all gitignored). `demo/*/build.sh` do the same locally for dev. **`/eval` is the exception**:

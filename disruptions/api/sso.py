@@ -81,7 +81,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 logger = logging.getLogger(__name__)
 
 # The gated surfaces. Matching is per path segment (see _is_protected), and /auth/* is public by
-# construction — it is how a session comes to exist.
+# construction — it is how a session comes to exist. Where the web image serves the pages, the
+# page entries are gated by nginx instead (demo/nginx/sso-true.conf; test_web_image.py keeps the
+# two lists equal).
 PROTECTED_PREFIXES = (
     "/historikk",
     "/historikk-api",
@@ -233,7 +235,8 @@ def _gate(scope: Scope) -> Response | None:
     if not configured():
         # Required but unconfigured serves nothing rather than everything.
         return JSONResponse({"detail": "sso_required_but_not_configured"}, status_code=503)
-    if session_email(request.cookies.get(_COOKIE_NAME)):
+    cookie = request.cookies.get(_COOKIE_NAME)
+    if session_email(cookie):
         return None
     # A top-level browser navigation is sent to login and comes back; anything else — the SPAs'
     # own fetches, a curl — gets a plain 401. Same discriminator kix-docs' redirect middleware
@@ -241,7 +244,13 @@ def _gate(scope: Scope) -> Response | None:
     if request.method in ("GET", "HEAD") and "text/html" in request.headers.get("accept", ""):
         next_url = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         return RedirectResponse(f"/auth/login?{urlencode({'next': next_url})}", status_code=302)
-    return JSONResponse({"detail": "sso_required"}, status_code=401)
+    response = JSONResponse({"detail": "sso_required"}, status_code=401)
+    if cookie:
+        # A cookie that no longer verifies (expired, or signed before SSO_SESSION_SECRET rotated)
+        # goes, or the web image's nginx, which only sees that a cookie exists, keeps serving the
+        # page shell; without it the next page load is sent to login.
+        response.delete_cookie(_COOKIE_NAME, path="/")
+    return response
 
 
 class RequireSSO:
@@ -304,11 +313,23 @@ def _safe_next(value: str) -> str:
     return "/"
 
 
+def _next_with_query(request: Request, next: str) -> str:
+    """``next`` plus every other query parameter, as ``next``'s own query.
+
+    The web image's nginx sends a signed-out browser here as ``?next=<path>&<the page's query>``,
+    because it cannot URL-encode the query into ``next`` the way ``_gate`` does. /demo's shareable
+    links carry four parameters."""
+    extra = [(k, v) for k, v in request.query_params.multi_items() if k != "next"]
+    if not extra:
+        return next
+    return f"{next}{'&' if '?' in next else '?'}{urlencode(extra)}"
+
+
 @router.get("/login", include_in_schema=False)
 def login(request: Request, next: str = "/") -> Response:
     if not (required() and configured()):
         return JSONResponse({"detail": "not_found"}, status_code=404)
-    target = _safe_next(next)
+    target = _safe_next(_next_with_query(request, next))
     if session_email(request.cookies.get(_COOKIE_NAME)):
         return RedirectResponse(target, status_code=302)
     nonce = secrets.token_urlsafe(16)

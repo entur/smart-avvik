@@ -1,0 +1,6 @@
+# Build context for demo/Dockerfile is demo/.
+huskehjulet/
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/.DS_Store

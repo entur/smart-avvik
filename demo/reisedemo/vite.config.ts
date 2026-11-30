@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Served by the disruptions API at /demo (see disruptions/api/main.py), so assets resolve
+// Served at /demo by the web image's nginx (demo/Dockerfile), and locally by the disruptions API
+// (disruptions/api/main.py), so assets resolve
 // relative to that prefix. Build output goes straight into the API's static directory —
 // the same generated-directory pattern as eval_static/.
 export default defineConfig({

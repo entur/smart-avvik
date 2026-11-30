@@ -13,7 +13,7 @@ trained bus operators** (RUT, KOL, SKY, ATB, TRO, NOR, OST, FIN, MOR). React 19 
 Two variants: the Entur-branded default, and an **unbranded one at `?brand=none`** — see
 [Brands](#brands).
 
-Served by the disruptions API at **`/varsel`**; data + push endpoints are **`/varsel-api`**
+Served at **`/varsel`** by the web image's nginx (`demo/Dockerfile`; locally by the disruptions API); data + push endpoints are **`/varsel-api`**
 (implemented in `disruptions/api/varsel.py`). This directory builds into
 `disruptions/api/varsel_static/` — the same generated-directory pattern as `demo/reisedemo`.
 

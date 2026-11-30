@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Served by the disruptions API at /rushvarsel (see disruptions/api/main.py), so assets resolve
+// Served at /rushvarsel by the web image's nginx (demo/Dockerfile), and locally by the disruptions API
+// (disruptions/api/main.py), so assets resolve
 // relative to that prefix. Build output goes straight into the API's static directory — the same
 // generated-directory pattern as demo/avviksvarsel and demo/varselhistorikk. Note the push
 // notifications that carry travellers here link to `/rushvarsel` without a trailing slash, which
