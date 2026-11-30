@@ -6,8 +6,9 @@
 # Pipeline:
 #   1. Lint         -- Dockerfile (hadolint)
 #   2. Test         -- ruff lint + the API test suites, in a uv-managed environment
-#   3. Docker build -- build the image and keep it as this run's `smart-avvik` artifact
-#   4. Docker scan  -- scan it for vulnerabilities
+#   3. Docker build -- build the two images and keep them as this run's `smart-avvik` (API) and
+#                      `smart-avvik-web` (front-ends, demo/Dockerfile) artifacts
+#   4. Docker scan  -- scan them for vulnerabilities
 #
 # Nothing here pushes or deploys. This repository is public and has no access to Entur's
 # registry or clusters: smart-avvik-deployment-config pulls the artifact from this run, pushes it
@@ -25,6 +26,11 @@ jobs:
     uses: entur/gha-docker/.github/workflows/lint.yml@v1
     with:
       dockerfile: Dockerfile
+
+  docker-lint-web:
+    uses: entur/gha-docker/.github/workflows/lint.yml@v1
+    with:
+      dockerfile: demo/Dockerfile
 
   # --- Build and Test ---
 
@@ -235,3 +241,45 @@ jobs:
     secrets: inherit
     with:
       image_artifact: ${{ needs.docker.outputs.image_artifact }}
+
+  # The front-ends, served by nginx. Context is demo/: each app builds from its own directory.
+  # Those builds run `tsc -b`, so a TypeScript error fails this build.
+  docker-web:
+    needs: [test, docker-lint-web]
+    uses: entur/gha-docker/.github/workflows/build.yml@v1
+    with:
+      context: demo
+      dockerfile: demo/Dockerfile
+      image_name: smart-avvik-web
+      # Served at /varsel/version.txt; the deploy smoke compares it with the deployed tag.
+      build_args: GIT_SHA=${{ github.sha }}
+      # gha-docker gives every build the same GitHub cache scope, so two images in one run evict
+      # each other's layers. Off here keeps the API build's cache whole; ask gha-docker for a
+      # scope input, or turn it back on once the API image no longer builds the front-ends.
+      cache: "off"
+      authenticate: false
+
+  # Runs the web image and checks routes and cache headers (what test_static_cache.py checked for
+  # the API's static mounts).
+  docker-web-check:
+    needs: [docker-web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@70fc10c6e5e1ce46ad2ea6f2b72d43f7d47b13c3 # v8.0.0
+        with:
+          name: ${{ needs.docker-web.outputs.image_artifact }}
+          path: /tmp
+      - run: docker load -i /tmp/${{ needs.docker-web.outputs.image_artifact }}.tar
+      - run: demo/nginx/check.sh ${{ needs.docker-web.outputs.image_artifact }}
+
+  docker-scan-web:
+    needs: [docker-web]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: entur/gha-security/.github/workflows/docker-scan.yml@v2
+    secrets: inherit
+    with:
+      image_artifact: ${{ needs.docker-web.outputs.image_artifact }}

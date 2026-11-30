@@ -6,8 +6,8 @@
 > names. Renaming the route would strand every push already sitting on a lock screen.
 
 The rush-hour forecast for the Oslo local network, rendered from `GET /rushvarsel-api/today`
-(`disruptions/api/togvarsel.py`). React + Vite + [Entur Linje]; served by the disruptions API at
-`/rushvarsel`.
+(`disruptions/api/togvarsel.py`). React + Vite + [Entur Linje]; served at `/rushvarsel` by the web
+image's nginx (`demo/Dockerfile`; locally by the disruptions API).
 
 Four prognoses per weekday — 06:30 and 07:00 for the morning rush, 12:00 and 14:00 for the
 afternoon — each a green / yellow / red level on a calibrated probability, with rule-based reasons

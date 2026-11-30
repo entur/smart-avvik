@@ -284,6 +284,28 @@ def test_login_with_live_session_skips_auth0():
         assert response.headers["location"] == "/historikk"
 
 
+def test_login_carries_the_pages_query_into_next():
+    """nginx (demo/nginx/sso-true.conf) can't encode the query into `next`, so it sends it beside
+    it; /demo's shareable links must survive the login round trip."""
+    client = _app()
+    with _env(**_ENV_ON):
+        response = client.get(
+            "/auth/login?next=/demo/&from=NSR:StopPlace:1&to=NSR:StopPlace:2&start=2026-04-14T19:30",
+            cookies=_session_cookie(),
+        )
+        target = urlsplit(response.headers["location"])
+        assert target.path == "/demo/"
+        assert parse_qs(target.query) == {
+            "from": ["NSR:StopPlace:1"], "to": ["NSR:StopPlace:2"], "start": ["2026-04-14T19:30"],
+        }
+        # Without a session the same target rides in the signed state.
+        params = parse_qs(urlsplit(client.get("/auth/login?next=/demo/&from=A").headers["location"]).query)
+        assert sso._unpack("state", params["state"][0])["next"] == "/demo/?from=A"
+        # Extra parameters never turn a rejected next into an absolute one.
+        response = client.get("/auth/login?next=//evil.example/&x=1", cookies=_session_cookie())
+        assert response.headers["location"] == "/"
+
+
 def test_next_is_relative_only():
     """`next` rides through the IdP round trip; an absolute or scheme-relative value would be an
     open redirect on a login URL."""

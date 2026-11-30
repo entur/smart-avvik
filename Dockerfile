@@ -2,6 +2,10 @@
 # /rushhistorikk,
 # /meldinger, /rushvarsel).
 #
+# The front-ends also have their own nginx image, demo/Dockerfile, which the ingress serves them
+# from. The copy here is the transition's fallback and goes once that routing is live in prd; until
+# then the two node stages must match (test_web_image.py).
+#
 # Build context is the REPO ROOT (not disruptions/api) because the front-end
 # sources live in demo/reisedemo, demo/avviksvarsel, demo/varselhistorikk,
 # demo/meldinger, demo/togmelding and demo/rushhistorikk, outside the API dir. The CI build
@@ -25,7 +29,7 @@
 
 # ---- Stage 1: build the Vite front-ends -----------------------------------
 # Vite 8 needs Node >=20.19 / >=22.12; node:24-slim (the current LTS line) satisfies that.
-FROM node:24-slim AS frontends
+FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS frontends
 
 # Each app's vite.config.ts writes its bundle to ../../disruptions/api/<x>_static,
 # i.e. /build/disruptions/api/{demo,varsel,historikk,meldinger,togmelding,rushhistorikk}_static from the
