@@ -20,7 +20,7 @@ Outputs into demo/avviksvarsel/public/:
       safe zone Android may crop a maskable icon to.
   favicon.svg (+ favicon-32, favicon-16)                    — name and bar only (vector + PNG).
   the same seven with `-dev` before the extension           — «KI-lab dev» on a white band, served
-      in their place by the dev deployment (main.py, `_DEV_VARSEL_ASSETS`).
+      in their place by the dev deployment (demo/nginx/swaps-dev.conf).
   icons/badge-72                                            — white bell glyph on transparent, the
       monochrome Android notification badge (a "notification" glyph, not the app icon — left alone).
   the same six, suffixed `-none`                            — the unbranded set.
@@ -279,8 +279,9 @@ def main() -> None:
     write_png(OUT / "favicon-32.png", favicon, 32)
     write_png(OUT / "favicon-16.png", favicon, 16)
 
-    # The same set for the dev deployment, which main.py serves under the names above when
-    # environment_label() is "dev" -- the image is shared, so the URLs have to be too.
+    # The same set for the dev deployment, which the web image serves under the names above when
+    # SMART_AVVIK_ENVIRONMENT is "dev" (demo/nginx/swaps-dev.conf) -- the image is shared, so the
+    # URLs have to be too.
     print("Entur, dev deployment:")
     dev = {"band": "KI-lab dev", "band_fill": "#ffffff"}
     tile = entur_tile(**dev)

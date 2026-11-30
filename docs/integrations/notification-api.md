@@ -134,6 +134,8 @@ subscription on your next `POST` of it — the idempotent re-registration is eno
 
 | limit | value | breach |
 |---|---|---|
+| gateway, per `ET-Client-Name`, every route | 300 req/min, 20 req/s (the Entur app's BFF: 3 000 req/min, 100 req/s) | `429` with an Apigee `fault` body, `QuotaViolation` or `SpikeArrestViolation` |
+| gateway, no `ET-Client-Name`, per client IP | 60 req/min, 5 req/s | same |
 | global pre-lookup, process-wide, 60 s sliding | 300 req/min | `429 rate_limited`, `Retry-After: 60` |
 | per client, after authentication, 60 s sliding | 120 req/min (default; per client) | `429 rate_limited`, `Retry-After: 60` |
 | `POST /test-events`, per client, on top of the above | 6 req/min | `429 test_events_rate_limited`, `Retry-After: 60` |
@@ -491,7 +493,7 @@ assembly the webhook event goes through, so a receiver that renders an event ren
 | `days` | no | **repeated** parameter, `days=0&days=1`, integers 0–6, 0 = Monday. A comma-separated list is a 422 | today's and tomorrow's Oslo weekday |
 | `wait` | no | 0–20 seconds to wait for the wording and the alternative | 20 |
 | `limit` | no | 1–20 entries | 10 |
-| `ET-Client-Name` (header) | no, but send it | `<company>-<application>`, lowercase, no spaces — the header Entur asks of every API consumer. We record it on the read's log record so we can reach you about your traffic; a value outside `[A-Za-z0-9._-]{1,64}` is recorded as `invalid`. It never changes the answer or the limits | — |
+| `ET-Client-Name` (header) | no, but send it | `<company>-<application>`, lowercase, no spaces — the header Entur asks of every API consumer. The gateway keys its quota on it (without it you share a small per-IP bucket), and we record it on the read's log record so we can reach you about your traffic; a value outside `[A-Za-z0-9._-]{1,64}` is recorded as `invalid`. It never changes the answer or the app's own limits | — |
 
 `begin`/`end` come together or not at all; no period is the whole day. No `days` is today and
 tomorrow, which is every window the prediction cache can carry — a read at 22:00 with no period
@@ -1342,8 +1344,14 @@ contract either way, so lengthening it later is a contract change rather than a 
 
 | environment | base URL |
 |---|---|
-| dev | `https://smart-avvik.dev.entur.io/notification-api/v1` |
-| prd | `https://smart-avvik.entur.io/notification-api/v1` |
+| dev | `https://api.dev.entur.io/smart-avvik/notifications/v1` |
+| prd | `https://api.entur.io/smart-avvik/notifications/v1` |
+
+Both go through Entur's API gateway (Apigee proxy `smart-avvik-notifications-v1`), which forwards
+every route, the `Authorization` header included, to the app. Send `ET-Client-Name` on every
+request: the gateway's quota is keyed on it (see [Rate limits and quotas](#rate-limits-and-quotas)).
+The app's own host (`https://smart-avvik[.dev].entur.io/notification-api/v1`) still answers for now
+and will be closed to clients; do not build against it.
 
 Each is a separate GCP project with its own runtime identity, its own Firestore database, its own
 signing root and its own key pepper. Credentials, destinations, subscriptions and events do not cross
@@ -1354,6 +1362,14 @@ between them — that isolation is what the project boundary enforces, not an ap
 ## Changes to the contract
 
 Listed here from 2026-10-28; earlier additions are dated where they are described ("since …").
+
+**2026-11-30 — the API is served through Entur's API gateway.** The base URLs are now
+`https://api.entur.io/smart-avvik/notifications/v1` and
+`https://api.dev.entur.io/smart-avvik/notifications/v1`. Routes, bodies and credentials are
+unchanged; only the base URL moves. The gateway adds a quota per `ET-Client-Name` in front of the
+app's own limits, so send the header. A gateway `429` carries an Apigee `fault` body rather than
+`{"detail": ...}` and no `Retry-After`; treat it like the app's. The tst server is gone from the
+contract: there is no tst deployment.
 
 **2026-11-16 — a Vy «Innstilt A–B» message is a declared cancellation.** Vy publishes a
 cancellation as a SIRI-SX message «Innstilt A–B» naming each train, often an hour or more before its

@@ -785,26 +785,7 @@ print(json.dumps({
 """
 
 
-@contextmanager
-def _static_present():
-    """Make sure rushhistorikk_static/ exists for the duration of one check.
-
-    The mount is guarded on the directory existing, and that directory is generated at image-build
-    time — absent in a fresh checkout and in CI. Without this the "mounted" assertion would pass by
-    not running, on exactly the machine where nobody would look.
-    """
-    path = Path(_API_DIR) / "rushhistorikk_static"
-    created = not path.exists()
-    if created:
-        path.mkdir()
-    try:
-        yield path
-    finally:
-        if created:
-            path.rmdir()
-
-
-def test_both_halves_of_the_surface_are_served():
+def test_the_api_half_is_served_and_the_page_is_not():
     """A child interpreter, because main builds `app` at import.
 
     The API half is probed by ASKING rather than by reading app.routes: this FastAPI version keeps
@@ -812,27 +793,25 @@ def test_both_halves_of_the_surface_are_served():
     /rushhistorikk-api route even with the router registered — and would have "passed" identically
     with it removed.
     """
-    with _static_present():
-        result = subprocess.run(
-            [sys.executable, "-c", _SERVED_PROBE],
-            cwd=_API_DIR, capture_output=True, text=True, check=False,
-        )
+    result = subprocess.run(
+        [sys.executable, "-c", _SERVED_PROBE],
+        cwd=_API_DIR, capture_output=True, text=True, check=False,
+    )
     if result.returncode != 0:
         raise AssertionError(f"probe failed: {result.stderr[-2000:]}")
     state = json.loads(result.stdout.strip().splitlines()[-1])
     assert state["historikk_config_status"] == 200, "the probe did not see the other routers either"
     assert state["config_status"] == 200, "/rushhistorikk-api/config is not registered"
-    assert "/rushhistorikk" in state["mounts"], "the UI is not mounted"
-    type_name, is_versioned = state["mounts"]["/rushhistorikk"]
-    assert is_versioned, f"/rushhistorikk is mounted with {type_name}, not _VersionedStaticFiles"
+    # The page is the web image's (demo/Dockerfile); a mount here would shadow nothing in prd and
+    # only hide a missing ingress route in a local run.
+    assert "/rushhistorikk" not in state["mounts"], "the API mounts the page again"
 
 
 def test_the_generated_bundle_is_ignored_by_git_and_docker():
-    """Four lists fail silently here, and .dockerignore is the one that bites: miss it and a stale
-    local bundle leaks into the image via `COPY disruptions/api/ .`."""
+    """A local build must not be committed, nor reach the API image's build context."""
     root = Path(__file__).parents[2]
-    for name in (".gitignore", ".dockerignore"):
-        assert "disruptions/api/rushhistorikk_static/" in (root / name).read_text(), name
+    assert "demo/rushhistorikk/dist/" in (root / ".gitignore").read_text()
+    assert re.search(r"^demo/$", (root / ".dockerignore").read_text(), re.MULTILINE)
 
 
 def _run():

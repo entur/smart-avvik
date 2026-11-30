@@ -1,10 +1,7 @@
 # Build context for the root Dockerfile is the whole repo, so keep it lean.
 # Docker's .dockerignore is NOT gitignore syntax: use **/ to match nested paths.
 #
-# Kept (needed by the build): demo/reisedemo, demo/avviksvarsel,
-# demo/varselhistorikk, demo/meldinger, demo/togmelding, demo/rushhistorikk
-# (front-end sources),
-# disruptions/api (API + *.sql + committed eval_static/), Dockerfile.
+# Kept (needed by the build): disruptions/api (API + *.sql + committed eval_static/), Dockerfile.
 
 .git
 
@@ -12,28 +9,22 @@
 data/
 notebooks/
 docs/
-eval/            # marimo notebook *sources*; the served snapshots are in disruptions/api/eval_static/
+# No trailing comments on a pattern line: Docker reads the whole line as the pattern.
+# eval/ holds the marimo notebook sources; the served snapshots are in disruptions/api/eval_static/.
+eval/
 helm/
+# The front-ends, built into their own image by demo/Dockerfile.
+demo/
 memory/
-integrations/    # the TypeScript packages a CLIENT vendors; nothing in the image imports them
-contracts/       # the authored JSON Schemas and signing vectors; nothing at runtime reads them
+# The TypeScript packages a client vendors; nothing in the image imports them.
+integrations/
+# The authored JSON Schemas and signing vectors; nothing at runtime reads them.
+contracts/
 .github/
 .idea/
 .agents/
 .claude/
 .entur/
-
-# Front-end deps are reinstalled with `npm ci` inside the build.
-**/node_modules
-
-# Generated front-end bundles: rebuilt in the Dockerfile's node stage, so a stale
-# local copy must not leak in via the API-dir COPY.
-disruptions/api/demo_static/
-disruptions/api/varsel_static/
-disruptions/api/historikk_static/
-disruptions/api/meldinger_static/
-disruptions/api/togmelding_static/
-disruptions/api/rushhistorikk_static/
 
 # Local-only avviksvarsel state (durable state lives in the GCS bucket in prod).
 disruptions/api/varsel_state.json

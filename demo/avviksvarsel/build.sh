@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 #
-# Build the Smarte reisevarsler PWA into disruptions/api/varsel_static/, where the API serves it at
-# /varsel (same generated-directory pattern as demo/reisedemo -> demo_static/).
-# Requires node >= 20. Run from anywhere for local dev; the image build (root
-# Dockerfile's node stage, and demo/Dockerfile's) does the same build for deploys.
+# Build the Smarte reisevarsler PWA into dist/ (gitignored), for a local look at the production
+# bundle. demo/Dockerfile does the same build for deploys. For development, `npm run dev` serves the
+# page with its API proxied to the app on :8000. Requires node >= 20.
 set -euo pipefail
 cd "$(dirname "$0")"
 

@@ -7,7 +7,7 @@
 
 The rush-hour forecast for the Oslo local network, rendered from `GET /rushvarsel-api/today`
 (`disruptions/api/togvarsel.py`). React + Vite + [Entur Linje]; served at `/rushvarsel` by the web
-image's nginx (`demo/Dockerfile`; locally by the disruptions API).
+image's nginx (`demo/Dockerfile`).
 
 Four prognoses per weekday — 06:30 and 07:00 for the morning rush, 12:00 and 14:00 for the
 afternoon — each a green / yellow / red level on a calibrated probability, with rule-based reasons
@@ -48,7 +48,7 @@ drift — including the JS-vs-Python rounding of the percentage.
 
 The experiment disclaimer and the T7 sender footer live in `src/personvern.ts` — a **duplicate** of
 `demo/avviksvarsel/src/personvern.ts`, which is the single source for every published privacy text.
-This app cannot import it: the image's node stage copies only `demo/togmelding/` into its build
+This app cannot import it: the web image's build copies only `demo/togmelding/` into its build
 directory, so a relative import into `../avviksvarsel/src/` resolves on a laptop and fails in CI.
 (Before 2026-09-01 the reason was different — no build step at all — and the arrangement was the
 same.) `disruptions/api/test_personvern_texts.py` resolves the constants out of both modules,
@@ -58,13 +58,12 @@ placeholder in either copy. **Edit both, or that suite fails.**
 ## Build
 
 ```sh
-./build.sh          # -> disruptions/api/togmelding_static/ (gitignored)
+./build.sh          # -> dist/ (gitignored)
 npm run dev         # local dev; proxies /rushvarsel-api and /varsel-api to localhost:8000
 ```
 
-The image builds it in the root `Dockerfile`'s node stage. Until 2026-09-01 this page was a single
-hand-written HTML file committed under `disruptions/api/togmelding_static/` (the `eval_static`
-pattern); moving onto Linje means npm packages, so it now follows the same generated-directory
-pattern as the other four front-ends.
+The web image (`demo/Dockerfile`) builds it. Until 2026-09-01 this page was a single hand-written
+HTML file committed under `disruptions/api/togmelding_static/` (the `eval_static` pattern); moving
+onto Linje means npm packages, so it is now built like the other front-ends.
 
 [Entur Linje]: https://linje.entur.no/

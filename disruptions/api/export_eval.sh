@@ -9,7 +9,7 @@
 # to refresh the results, then commit them and push (CI builds them into the image).
 #
 # Output: disruptions/api/eval_static/{<notebook>.html, index.html}. That directory is
-# committed (unlike demo_static/varsel_static, which CI rebuilds) and shipped in the image.
+# committed (unlike the front-end bundles, which the web image builds) and shipped in the image.
 set -euo pipefail
 
 API_DIR="$(cd "$(dirname "$0")" && pwd)"

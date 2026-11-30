@@ -54,8 +54,7 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   (`data/queries/togvarsel/00_calendar.sql`) — extend yearly; serving ERRORs loudly past its
   horizon and retrain.sh refuses under 60 days of headroom.
   **The page is a Vite bundle on Entur Linje** (`demo/togmelding/`, React + Vite + Linje), built
-  into the image by the root Dockerfile's node stage like the other four front-ends, with
-  `disruptions/api/togmelding_static/` now GENERATED and gitignored. It was one committed
+  into the web image (`demo/Dockerfile`) like the other front-ends. It was one committed
   hand-written HTML file (the `eval_static` pattern, no build step) until 2026-09-01, when it moved
   onto Linje to match `/varsel` — a traveller usually arrives here by tapping a rush-forecast push
   from that PWA, and two surfaces of one product should not look like two products. So the header
@@ -100,7 +99,7 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   not** (2026-09-01, plan 2026-08-31-001 KTD8): the experiment disclaimer and the T7 sender footer
   live in `demo/togmelding/src/personvern.ts`, a copy of `demo/avviksvarsel/src/personvern.ts`.
   Before the move the page could not import that module because it had no build step; now it cannot
-  because the image's node stage copies **only `demo/togmelding/`**, so a relative import into
+  because the web image's build copies **only `demo/togmelding/`**, so a relative import into
   `../avviksvarsel/src/` resolves on a laptop and fails in CI — the worst shape of breakage.
   `disruptions/api/test_personvern_texts.py` now resolves the constants out of BOTH modules and
   compares them, which is tighter than the old markup search (a text present but never rendered
@@ -168,7 +167,8 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   _togvarsel_notify_enabled` ANDs the two flags, and that one function is the seam for all THREE
   ways rushvarsel reaches a traveller, so it also empties `/varsel-api/config`'s
   `togvarsel_notify` and with it the PWA's «Nytt: Rushvarsel» notice and its `RushOutlook` panel);
-  `/rushvarsel` is never mounted and all of `/rushvarsel-api` 404s. That last one is closed
+  the page is not routed (deployment-config drops the `/rushvarsel` ingress route with the flag,
+  and `routing_render.sh` checks the two agree) and all of `/rushvarsel-api` 404s. That last one is closed
   TWICE, and the two halves close different things: `main` skips `include_router` for both
   routers, which is what keeps the endpoint names out of the OpenAPI schema behind FastAPI's
   default `/docs` — a listing is itself a mention — while each module's own router-level
@@ -180,10 +180,8 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   the product back on is this one value per environment and nothing else to re-derive. It does
   **not** stop the forecast: `togvarsel.refresh()` and `togvarsel_outcomes.refresh()` keep issuing
   and resolving on the poller tick, because /rushhistorikk is how the model earns its way back on,
-  and the BigQuery cost is unchanged. And it is read at call time everywhere except the static
-  mount, which is import-time by necessity — a `Mount` answers the bare `/rushvarsel` with a 307
-  to the trailing slash before any per-request check could 404 it, so the page is gated by not
-  being mounted at all. One consequence to expect on /rushhistorikk: with no round recorded,
+  and the BigQuery cost is unchanged. And the page itself is gated by its ingress route, which a deploy
+  changes, while the API reads the flag at call time. One consequence to expect on /rushhistorikk: with no round recorded,
   every issue is RECONSTRUCTED, so the «Mangler runde» chip (`n_reconstructed_after_start`) fires
   on every day the gate is closed — that is its documented "the gate was closed" cause, not a lost
   write.

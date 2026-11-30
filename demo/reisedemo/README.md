@@ -48,10 +48,10 @@ cd demo/reisedemo && npm install && npm run dev
 
 ## Bygge og deploye
 
-`./build.sh` bygger til `disruptions/api/demo_static/` (generert katalog, ikke i git);
-API-et serverer den på `/demo`. For deploy bygges front-endene automatisk inn i imaget
-(rot-`Dockerfile`ens node-steg via `.github/workflows/ci.yml`), så `build.sh` trengs bare
-for lokal utvikling.
+`./build.sh` bygger til `dist/` (generert katalog, ikke i git);
+For deploy bygges front-endene inn i web-imaget (`demo/Dockerfile`, via
+`.github/workflows/ci.yml`), som serverer den på `/demo`. `build.sh` trengs bare for å se
+produksjonsbunten lokalt.
 
 Teknologivalg (React + Vite + TypeScript) følger Entur-standarden fra Kompass /
 kunnskapsbasen; Linje-designsystemet (`@entur/*`) er bevisst *ikke* brukt siden demoen

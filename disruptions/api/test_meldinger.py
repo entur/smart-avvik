@@ -2175,26 +2175,6 @@ print(json.dumps({
 """
 
 
-@contextmanager
-def _meldinger_static_present():
-    """Make sure meldinger_static/ exists for the duration of one check.
-
-    The mount is guarded on the directory existing, and that directory is generated at image-build
-    time — absent in a fresh checkout and in CI. Without this the "mounted" assertion would pass by
-    not running, on exactly the machine where nobody would look. Created only when missing and
-    removed only when created, so a real local build is never touched.
-    """
-    path = Path(_API_DIR) / "meldinger_static"
-    created = not path.exists()
-    if created:
-        path.mkdir()
-    try:
-        yield path
-    finally:
-        if created:
-            path.rmdir()
-
-
 def _probe() -> dict:
     """Import main in a child interpreter and report what it registered."""
     env = dict(os.environ)
@@ -2211,23 +2191,16 @@ def _probe() -> dict:
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
-def test_both_halves_of_the_surface_are_served():
-    """The router and the mount, together, and the mount as the caching subclass.
-
-    test_static_cache.py already asserts the subclass for every mount that exists, but it is vacuous
-    where the generated directories are absent — so this pins /meldinger's own mount with the
-    directory guaranteed to be there.
+def test_the_api_half_is_served_and_the_page_is_not():
+    """The router is registered, and the page is left to the web image (demo/Dockerfile).
 
     /historikk-api is asserted present in the same run as a control: it proves the probe sees the
     routers at all, so a failure here means withheld and not "import failed quietly".
     """
-    with _meldinger_static_present():
-        state = _probe()
+    state = _probe()
     assert state["historikk_config_status"] == 200, "the probe did not see the other routers either"
     assert state["config_status"] == 200, "/meldinger-api/config is not registered"
-    assert "/meldinger" in state["mounts"], "the UI is not mounted"
-    type_name, is_versioned = state["mounts"]["/meldinger"]
-    assert is_versioned, f"/meldinger is mounted with {type_name}, not _VersionedStaticFiles"
+    assert "/meldinger" not in state["mounts"], "the API mounts the page again"
 
 
 def test_a_bytes_cap_refusal_is_told_apart_from_a_log_that_was_never_written():

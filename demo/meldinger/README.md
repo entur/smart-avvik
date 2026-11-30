@@ -177,10 +177,10 @@ npm run dev        # Vite proxier /meldinger-api til localhost:8000
 ## Bygge
 
 ```sh
-./build.sh         # -> disruptions/api/meldinger_static/ (gitignorert)
+./build.sh         # -> dist/ (gitignorert)
 ```
 
-I CI bygges den av node-steget i `Dockerfile` i repo-roten. `npm run build` kjører `tsc -b`, så en
+I CI bygges den av web-imaget (`demo/Dockerfile`). `npm run build` kjører `tsc -b`, så en
 TypeScript-feil stopper image-bygget — det finnes ingen egen frontend-jobb, og ingen
 frontend-testkjører i dette repoet. Typene er porten.
 

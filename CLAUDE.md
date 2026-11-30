@@ -24,11 +24,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The API (`disruptions/api/main.py`) runs on **Kubernetes** (Entur GKE golden
 path; hosts `smart-avvik.dev.entur.io` (dev) and `smart-avvik.entur.io` (prd), no tst; see the
-Kubernetes memory note). It is built from the multi-stage `Dockerfile` at the **repo root** — its
-node stage builds the `/demo`, `/varsel`, `/historikk`, `/meldinger`, `/rushvarsel` and
-`/rushhistorikk` front-ends (from `demo/reisedemo` + `demo/avviksvarsel` +
-`demo/varselhistorikk` + `demo/meldinger` + `demo/togmelding` + `demo/rushhistorikk`, which is
-why the context is the repo root, not `disruptions/api`), and its python stage assembles the API. This repository is public and only builds it:
+Kubernetes memory note). It is built from the `Dockerfile` at the **repo root** (context the repo
+root, which `.dockerignore` cuts down to `disruptions/api`); the front-ends are a second image, see
+below. This repository is public and only builds it:
 `.github/workflows/build.yml` runs `ci.yml` (lint, tests, image build, scan) and keeps the image
 as the run's `smart-avvik` artifact. The Helm chart, the environment values, Terraform and the
 deploy live in the private `entur/smart-avvik-deployment-config`, whose `cd.yml` pushes that
@@ -155,10 +153,11 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   with no server-side store; `/auth/logout` also ends the Auth0 session (`/v2/logout`, never
   `federated`, which would sign the person out of Microsoft 365). Local runs use
   `http://localhost:8000/auth/callback`, registered on the dev application only.
-- **The front-ends have their own image too** (`demo/Dockerfile`, context `demo/`, artifact
-  `smart-avvik-web`): nginx serving each bundle at its Vite `base`, with `demo/nginx/` reproducing
-  `_VersionedStaticFiles`' cache policy (an asset's 404 is never marked immutable) and the dev icon
-  swap. deployment-config deploys it as release `smart-avvik-web`, and the API release's public
+- **The front-ends have their own image** (`demo/Dockerfile`, context `demo/`, artifact
+  `smart-avvik-web`): one node stage builds every app into its own `dist/` (gitignored; Vite runs
+  `tsc -b` first, so a TypeScript error fails the build), and nginx serves each bundle at its Vite
+  `base`, with `demo/nginx/` reproducing `_VersionedStaticFiles`' cache policy (an asset's 404 is
+  never marked immutable) and the dev icon swap. The API image serves no page since 2026-11-30. deployment-config deploys it as release `smart-avvik-web`, and the API release's public
   ingress (in deployment-config's `helm/smart-avvik/env/values-kub-ent-<env>.yaml`) sends the six
   page prefixes there and everything else, through `/`, to the API, so pages and APIs share one
   host and the SSO cookie and service worker are unchanged. **The SSO pages are gated by nginx on
@@ -167,30 +166,25 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   shell, whose APIs still answer 401. It sends the page's query beside `next` and
   `sso._next_with_query` puts it back, which /demo's shareable links need. `demo/nginx/check.sh
   <image>` runs the image and checks all of it (CI's `docker-web-check`); `test_web_image.py` pins
-  the image's sources to `main._DEV_VARSEL_ASSETS`, `sso.PROTECTED_PREFIXES`, the Vite bases and
-  the root Dockerfile's node stages. Locally: `docker build -t web -f demo/Dockerfile demo &&
-  demo/nginx/check.sh web`; for the login round trip, run uvicorn with SSO configured and use
-  `http://localhost:8000/<page>/`, which the API still serves.
+  the image's sources to `sso.PROTECTED_PREFIXES`, the Vite bases and the icon files, and keeps
+  node out of the API image. Locally: `docker build -t web -f demo/Dockerfile demo &&
+  demo/nginx/check.sh web`. To develop a page, run uvicorn on :8000 and the app's `npm run dev`,
+  which proxies its `-api` there; for a gated page, sign in first at
+  `http://localhost:8000/auth/login` with SSO configured (a cookie ignores the port, and it is not
+  `Secure` on localhost).
   **Adding a page or an API path**: a new API prefix needs nothing outside this repository (the
   ingress sends `/` to the API) unless it starts with a page prefix (`/varsel...`), which must then
   be listed beside the six `*-api` entries, since Traefik's Prefix match is character-wise. A new
-  page needs its node stage in both Dockerfiles, its `COPY` in `demo/Dockerfile`, its prefix and
-  its `-api` sibling in both environments' ingress lists and in `routing_render.sh` there, and, if
-  gated, its prefix in `sso.PROTECTED_PREFIXES` and `sso-true.conf`; `test_web_image.py` and
-  `routing_render.sh` fail on the halves they can see.
-  **Transition**: until that routing is live in prd, the API image still builds and mounts the same
-  bundles below, so CI builds the front-ends twice. The follow-up removes the root Dockerfile's node
-  stages, the mounts in `main.py`, `test_static_cache.py` and the Dockerfile-parity check in
-  `test_web_image.py`; moves the Vite `outDir`s from `disruptions/api/<x>_static` to `dist/`
-  together with `demo/Dockerfile`'s `COPY`s and the `build.sh` comments; and turns the web build's
-  layer cache back on in `ci.yml` (off because gha-docker gives both builds one cache scope).
-- **Front-ends are built into the image**, not committed: the Dockerfile's node stage runs each
-  app's `npm ci && npm run build`, and Vite writes into
-  `disruptions/api/{demo,varsel,historikk,meldinger,togmelding,rushhistorikk}_static/` (all gitignored). `demo/*/build.sh` do the same locally for dev. **`/eval` is the exception**:
-  its marimo snapshots run BigQuery under a developer's ADC, so they can't be built in the
-  image/CI — they are rendered offline by `disruptions/api/export_eval.sh` and **committed** under
-  `disruptions/api/eval_static/`, shipped as-is. Refresh them by running that script, then commit
-  and push.
+  page needs its build in `demo/Dockerfile`'s node stage and its `COPY`, its prefix and its `-api`
+  sibling in both environments' ingress lists and in `routing_render.sh` there, and, if gated, its
+  prefix in `sso.PROTECTED_PREFIXES` and `sso-true.conf`; `test_web_image.py` and
+  `routing_render.sh` fail on the halves they can see. The web build's layer cache is off in
+  `ci.yml`: gha-docker has no cache scope input, so two cached images in one run overwrite each
+  other's cache index.
+- **`/eval` is the one static surface the API still mounts**: its marimo snapshots run BigQuery
+  under a developer's ADC, so they can't be built in the image/CI — they are rendered offline by
+  `disruptions/api/export_eval.sh` and **committed** under `disruptions/api/eval_static/`, shipped
+  as-is. Refresh them by running that script, then commit and push.
   **A deploy only reaches a browser that re-asks for `index.html`** (2026-08-13): Starlette's
   `StaticFiles` sends `ETag`/`Last-Modified` and no `Cache-Control`, and a response with neither
   `Cache-Control` nor `Expires` is *heuristically* cacheable — the browser invents a lifetime and
@@ -201,10 +195,11 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   just fixed. It reads exactly like a failed deploy, so it costs an hour in CI and Helm before
   anyone thinks to check what the browser actually loaded; **when a fix looks absent from a healthy
   deployment, compare the `<script src>` against what the server serves before debugging anything
-  else.** All four mounts therefore use `main._VersionedStaticFiles`, never `StaticFiles`:
-  `assets/` (Vite writes only content-hashed names there) is `immutable` for a year, everything
-  else — `index.html`, the PWA's manifest/service worker/icons, `/eval`'s notebooks — is
-  `no-cache`, which means "ask first", not "do not store". Two things this got wrong first and
+  else.** So `assets/` (Vite writes only content-hashed names there) is `immutable` for a year and
+  everything else — `index.html`, the PWA's manifest/service worker/icons, `/eval`'s notebooks — is
+  `no-cache`, which means "ask first", not "do not store": nginx does this for the pages
+  (`demo/nginx/default.conf.template`) and `main._VersionedStaticFiles`, never plain
+  `StaticFiles`, for `/eval`. Two things this got wrong first and
   `test_static_cache.py` caught: the header must be set on the response `file_response` **returns**
   (it decides "not modified" internally, and a 304 without `Cache-Control` re-enters heuristic
   caching on the very request meant to prevent it), and the mount root must be **resolved** —
