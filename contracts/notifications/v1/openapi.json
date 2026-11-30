@@ -11,16 +11,12 @@
   },
   "servers": [
     {
-      "url": "https://smart-avvik.entur.io/notification-api/v1",
-      "description": "Production."
+      "url": "https://api.entur.io/smart-avvik/notifications/v1",
+      "description": "Production, through Entur's API gateway. Send `ET-Client-Name`: the gateway's quota is keyed on it."
     },
     {
-      "url": "https://smart-avvik.staging.entur.io/notification-api/v1",
-      "description": "Test (tst). Records and credentials are per environment; a production credential is not valid here."
-    },
-    {
-      "url": "https://smart-avvik.dev.entur.io/notification-api/v1",
-      "description": "Development."
+      "url": "https://api.dev.entur.io/smart-avvik/notifications/v1",
+      "description": "Development, through Entur's API gateway. Records and credentials are per environment; a production credential is not valid here."
     }
   ],
   "security": [

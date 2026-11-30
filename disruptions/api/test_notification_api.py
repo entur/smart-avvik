@@ -1955,8 +1955,11 @@ def test_the_openapi_paths_are_exactly_the_routers_routes():
     }
     assert routes == published, (routes - published, published - routes)
     assert len(published) == 8
+    # Clients call the Apigee proxy (ror-apigee's smart-avvik-notifications-v1), which maps this
+    # base path onto notification_api.PREFIX on the app's own host.
     for server in OPENAPI["servers"]:
-        assert server["url"].endswith(notification_api.PREFIX)
+        assert server["url"].endswith("/smart-avvik/notifications/v1"), server
+    assert notification_api.PREFIX == "/notification-api/v1"
 
 
 def test_every_route_is_gated_at_router_level_as_well_as_by_its_parameter():
