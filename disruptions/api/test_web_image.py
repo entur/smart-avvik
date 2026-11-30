@@ -1,13 +1,11 @@
 """Guards on the front-ends' nginx image (demo/Dockerfile, demo/nginx/) against the code it mirrors.
 
-The web image restates four things that live elsewhere, and each copy can drift without any test
-in its own place noticing:
+Each of these can drift without any test in its own place noticing:
 
-1. The six node build stages, which the root Dockerfile still carries while the API image serves
-   the bundles too. A seventh app or a node bump in one file only builds and passes everywhere.
+1. The API image growing the front-ends back. They are the web image's alone.
 2. Where each bundle lands. nginx serves /srv/smart-avvik/<dir>, and that directory must be the
    app's Vite `base`, or every asset URL in its index.html 404s.
-3. The dev icon swap: demo/nginx/swaps-dev.conf against main._DEV_VARSEL_ASSETS.
+3. The dev icon swap: every name in demo/nginx/swaps-dev.conf must be a file make_icons.py wrote.
 4. The SSO page gate: demo/nginx/sso-true.conf against sso.PROTECTED_PREFIXES.
 
 Read as text and ASTs, not imported: main pulls in every client library, and nothing here needs it
@@ -46,19 +44,20 @@ def _assigned_literal(path: Path, name: str):
     raise AssertionError(f"{name} is not assigned a literal in {path.name}")
 
 
-def test_both_dockerfiles_build_the_same_apps_on_the_same_node():
-    root, web = _REPO / "Dockerfile", _DEMO / "Dockerfile"
-    assert _apps(root) == _apps(web), (_apps(root), _apps(web))
-    assert len(_apps(web)) == 6, _apps(web)
-    assert _node_from(root) == _node_from(web)
-    # Pinned, so the two can't silently resolve to different images on different days.
-    assert "@sha256:" in _node_from(web), _node_from(web)
+def test_the_api_image_builds_no_front_end():
+    root = (_REPO / "Dockerfile").read_text()
+    assert not re.search(r"^FROM node", root, re.MULTILINE), "the root Dockerfile builds node again"
+    assert re.search(r"^demo/$", (_REPO / ".dockerignore").read_text(), re.MULTILINE)
+    apps = _apps(_DEMO / "Dockerfile")
+    assert len(apps) == 6, apps
+    # Pinned, so a rebuild cannot silently resolve to a different image.
+    assert "@sha256:" in _node_from(_DEMO / "Dockerfile")
 
 
 def test_every_bundle_is_served_at_its_vite_base():
     copies = dict(
         re.findall(
-            r"^COPY --from=frontends /build/disruptions/api/(\w+_static) /srv/smart-avvik/(\S+)$",
+            r"^COPY --from=frontends /build/demo/(\w+)/dist /srv/smart-avvik/(\S+)$",
             (_DEMO / "Dockerfile").read_text(),
             re.MULTILINE,
         )
@@ -66,22 +65,23 @@ def test_every_bundle_is_served_at_its_vite_base():
     built = {}
     for app in _apps(_DEMO / "Dockerfile"):
         config = (_DEMO / app / "vite.config.ts").read_text()
-        out = re.search(r"outDir: '\.\./\.\./disruptions/api/(\w+_static)'", config)
+        out = re.search(r"outDir: '([^']+)'", config)
         base = re.search(r"base: '/([^/']+)/'", config)
         assert out and base, app
-        built[out.group(1)] = base.group(1)
+        assert out.group(1) == "dist", (app, out.group(1))
+        built[app] = base.group(1)
     assert copies == built, (copies, built)
 
 
-def test_the_dev_icon_swap_matches_the_api_and_names_real_files():
-    expected = _assigned_literal(_API / "main.py", "_DEV_VARSEL_ASSETS")
+def test_the_dev_icon_swap_names_real_files():
     conf = (_DEMO / "nginx" / "swaps-dev.conf").read_text()
     swaps = dict(
         re.findall(r"^location = /varsel/(\S+) \{.*try_files /varsel/(\S+) =404; \}$", conf, re.MULTILINE)
     )
-    assert swaps == expected, (swaps, expected)
+    assert len(swaps) == 7, swaps
     public = _DEMO / "avviksvarsel" / "public"
     for prd_name, dev_name in swaps.items():
+        assert "-dev" in dev_name and "-dev" not in prd_name, (prd_name, dev_name)
         assert (public / prd_name).is_file(), prd_name
         assert (public / dev_name).is_file(), dev_name
 

@@ -130,10 +130,10 @@ npm run dev      # Vite proxyer /rushhistorikk-api til :8000; åpne /rushhistori
 ## Bygge
 
 ```sh
-./build.sh       # npm install + npm run build -> disruptions/api/rushhistorikk_static/
+./build.sh       # npm install + npm run build -> dist/
 ```
 
-Utdata er gitignorert; bildet bygger den selv i node-steget i `Dockerfile` i rota. `npm run build`
+Utdata er gitignorert; web-imaget (`demo/Dockerfile`) bygger den selv. `npm run build`
 kjører `tsc -b` først, så en typefeil feiler image-bygget — det finnes ingen egen frontend-jobb i CI.
 
 ## Tilgang

@@ -11,35 +11,35 @@ __marimo__/
 # They are rendered offline (export_eval.sh) and committed, then shipped in the
 # image. Refresh by running disruptions/api/export_eval.sh, then commit and push.
 
-# Built into the image by the root Dockerfile's node stage; not committed.
-disruptions/api/demo_static/
+# Built into the web image by demo/Dockerfile; not committed.
+demo/reisedemo/dist/
 demo/reisedemo/node_modules/
 demo/reisedemo/tsconfig.tsbuildinfo
 
-# Built into the image by the root Dockerfile's node stage; not committed.
-disruptions/api/varsel_static/
+# Built into the web image by demo/Dockerfile; not committed.
+demo/avviksvarsel/dist/
 demo/avviksvarsel/node_modules/
 demo/avviksvarsel/tsconfig.tsbuildinfo
 
-# Built into the image by the root Dockerfile's node stage; not committed.
-disruptions/api/historikk_static/
+# Built into the web image by demo/Dockerfile; not committed.
+demo/varselhistorikk/dist/
 demo/varselhistorikk/node_modules/
 demo/varselhistorikk/tsconfig.tsbuildinfo
 
-# Built into the image by the root Dockerfile's node stage; not committed.
-disruptions/api/meldinger_static/
+# Built into the web image by demo/Dockerfile; not committed.
+demo/meldinger/dist/
 demo/meldinger/node_modules/
 demo/meldinger/tsconfig.tsbuildinfo
 
-# Built into the image by the root Dockerfile's node stage; not committed. Was a single
-# committed HTML page until 2026-09-01, when /rushvarsel moved onto Entur Linje — which
-# needs the npm packages, and therefore a build step.
-disruptions/api/togmelding_static/
+# Built into the web image by demo/Dockerfile; not committed. Was a single committed HTML
+# page until 2026-09-01, when /rushvarsel moved onto Entur Linje, which needs the npm
+# packages and therefore a build step.
+demo/togmelding/dist/
 demo/togmelding/node_modules/
 demo/togmelding/tsconfig.tsbuildinfo
 
-# Built into the image by the root Dockerfile's node stage; not committed.
-disruptions/api/rushhistorikk_static/
+# Built into the web image by demo/Dockerfile; not committed.
+demo/rushhistorikk/dist/
 demo/rushhistorikk/node_modules/
 demo/rushhistorikk/tsconfig.tsbuildinfo
 

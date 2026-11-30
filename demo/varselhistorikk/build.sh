@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Build the Varselhistorikk UI into disruptions/api/historikk_static/ (gitignored — the image
-# builds it in the node stages of demo/Dockerfile and the root Dockerfile; this is for
-# local dev).
+# Build the Varselhistorikk UI into dist/ (gitignored), for a local look at the production bundle.
+# demo/Dockerfile does the same build for deploys. For development, `npm run dev` serves the page
+# with its API proxied to the app on :8000. Requires node >= 20.
 set -euo pipefail
 cd "$(dirname "$0")"
 

@@ -769,7 +769,7 @@ def test_feedback_snapshot_mirrors_the_page():
     the shared submission endpoint and the two payload fields the card gates on.
 
     Reads the page's SOURCES (demo/togmelding/src), not its build output: since 2026-09-01 the
-    page is a Vite bundle on Entur Linje rather than one committed HTML file, so togmelding_static/
+    page is a Vite bundle on Entur Linje rather than one committed HTML file, so its build output
     is generated — absent in a fresh checkout, and minified when present."""
     src = Path(togvarsel.__file__).parents[2] / "demo" / "togmelding" / "src"
     page = "\n".join(

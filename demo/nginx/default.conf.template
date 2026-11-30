@@ -1,8 +1,8 @@
 # Rendered by the nginx image's entrypoint (envsubst on defined variables only, so nginx's own
 # $variables pass through untouched).
 #
-# Cache policy matches what disruptions/api/main.py's _VersionedStaticFiles did: Vite writes only
-# content-hashed names under assets/, so those are immutable for a year; every other file
+# Cache policy matches disruptions/api/main.py's _VersionedStaticFiles (which serves /eval): Vite
+# writes only content-hashed names under assets/, so those are immutable for a year; every other file
 # (index.html, manifest, sw.js, icons) keeps its name across deploys and must be revalidated, or a
 # stale index.html pins the browser to an old bundle.
 #

@@ -55,8 +55,8 @@ import deploy_files
 _REPO = Path(__file__).resolve().parents[2]
 
 PERSONVERN_TS = _REPO / "demo" / "avviksvarsel" / "src" / "personvern.ts"
-# /rushvarsel's own copy, and the app sources that have to render it. togmelding_static/ is a build
-# output now (gitignored, minified, absent in a fresh checkout), so nothing here may read it.
+# /rushvarsel's own copy, and the app sources that have to render it. Its dist/ is a build
+# output (gitignored, minified, absent in a fresh checkout), so nothing here may read it.
 TOGMELDING_TS = _REPO / "demo" / "togmelding" / "src" / "personvern.ts"
 TOGMELDING_SRC = _REPO / "demo" / "togmelding" / "src"
 VARSEL_INDEX_HTML = _REPO / "demo" / "avviksvarsel" / "index.html"
@@ -252,7 +252,7 @@ def _togmelding_sources() -> str:
     """Every TypeScript source of the /rushvarsel app, concatenated.
 
     Used to assert the app RENDERS what its text module declares. Reads the sources and never
-    `togmelding_static/`: that is a Vite output now — gitignored, minified, and absent in a fresh
+    the built `dist/`: that is a Vite output — gitignored, minified, and absent in a fresh
     checkout, so a guard pointed at it would pass vacuously on any machine that has not built the
     app. Refuses an empty read for the usual reason.
     """

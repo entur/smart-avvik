@@ -1,9 +1,8 @@
-"""Checks for how long a browser may keep the front-ends' static files.
+"""Checks for how long a browser may keep the API's static files (/eval, via _VersionedStaticFiles).
 
-Hermetic in a way that matters here: the suite builds its OWN static directory in a temp dir rather
-than reading demo_static/ varsel_static/ historikk_static/. Those are generated at image-build time
-and simply absent in a fresh checkout and in CI, so a test that read them would pass by not running
-— on the one machine where nobody would notice.
+The front-ends are served by their own nginx image, whose cache policy demo/nginx/check.sh checks.
+This suite keeps the class honest for what the API still mounts, over a Vite-shaped temp directory
+so it does not depend on any generated output being present.
 
 What is actually at stake: index.html carries no hash in its name, and its <script src> is the only
 thing naming the current bundle. Left heuristically cacheable it pins a returning browser to the
@@ -39,12 +38,6 @@ _root = Path(_tmp.name)
 (_root / "assets" / "Entur-Nationale-Regular-BpXINGXk.woff").write_bytes(b"font")
 (_root / "manifest.webmanifest").write_text("{}")
 (_root / "sw.js").write_text("// service worker")
-# A second Vite entry, as /varsel's privacy page ships (demo/avviksvarsel/personvern/index.html):
-# its own directory with its own unhashed index.html, sharing the one assets/ directory.
-(_root / "personvern").mkdir()
-(_root / "personvern" / "index.html").write_text(
-    '<script src="/x/assets/index-B8Bt7o5h.js"></script>'
-)
 
 _app = FastAPI()
 _app.mount("/x", main._VersionedStaticFiles(directory=_root, html=True), name="x")
@@ -78,38 +71,6 @@ def test_the_directory_url_is_the_same_file_and_gets_the_same_rule():
     """
     r = client.get("/x/")
     assert r.status_code == 200
-    assert r.headers["cache-control"] == REVALIDATE
-
-
-def test_the_privacy_page_is_reachable_without_its_trailing_slash():
-    """/varsel/personvern is a second Vite entry, not a route — Starlette does the rest.
-
-    The page ships as personvern/index.html inside the varsel bundle, so nothing in main.py knows
-    it exists: html=True answers the slash-less URL with a 307 to the directory form. That is what
-    makes the URL people will type, link and paste into a phone work, so it is worth pinning where
-    a future mount change would break it silently.
-
-    follow_redirects=False is load-bearing: TestClient follows redirects by default, which would
-    turn this into an assertion about the 200 at the other end and let the redirect itself rot.
-    """
-    r = client.get("/x/personvern", follow_redirects=False)
-    assert r.status_code == 307, r.status_code
-    assert r.headers["location"].endswith("/x/personvern/"), r.headers["location"]
-
-    followed = client.get("/x/personvern", follow_redirects=True)
-    assert followed.status_code == 200, followed.status_code
-
-
-def test_the_privacy_page_must_be_revalidated():
-    """index.html's rule, one directory down.
-
-    personvern/index.html sits outside assets/ and keeps its name across every deploy, so it needs
-    the same no-cache treatment as the root entry point — a privacy text a browser is allowed to
-    keep is the one file where serving last month's copy is a legal problem rather than a cosmetic
-    one.
-    """
-    r = client.get("/x/personvern/")
-    assert r.status_code == 200, r.status_code
     assert r.headers["cache-control"] == REVALIDATE
 
 
@@ -163,9 +124,7 @@ def test_every_real_static_mount_uses_the_caching_subclass():
     Deliberately counted by nothing: the assertion iterates the real mounts, so it picks up a sixth
     or seventh surface without an edit — only this sentence used to need one.
 
-    Vacuous where the generated directories are absent (a fresh checkout, CI) — hence the checks
-    above, which build their own. It earns its keep locally and in the image, where the mounts do
-    exist.
+    Vacuous where eval_static/ is absent — hence the checks above, which build their own.
     """
     static_mounts = [
         route for route in main.app.routes if isinstance(getattr(route, "app", None), StaticFiles)
@@ -175,26 +134,6 @@ def test_every_real_static_mount_uses_the_caching_subclass():
             f"{route.path} is mounted with plain StaticFiles and would fall back to heuristic "
             "caching"
         )
-
-
-def test_a_swapped_path_serves_the_variant_under_the_original_name():
-    """dev's icon set: the URL the manifest and the push name, the bytes of the -dev file."""
-    root = Path(_tmp.name) / "swap"
-    (root / "icons").mkdir(parents=True)
-    (root / "icons" / "pwa-192.png").write_bytes(b"prd")
-    (root / "icons" / "pwa-192-dev.png").write_bytes(b"dev")
-    app = FastAPI()
-    swaps = {"icons/pwa-192.png": "icons/pwa-192-dev.png"}
-    app.mount("/s", main._VersionedStaticFiles(directory=root, swaps=swaps), name="s")
-    app.mount("/p", main._VersionedStaticFiles(directory=root), name="p")
-    c = TestClient(app)
-    assert c.get("/s/icons/pwa-192.png").content == b"dev"
-    assert c.get("/p/icons/pwa-192.png").content == b"prd"
-    # Every key names a file make_icons.py writes, or dev would 404 its own icons.
-    public = Path(__file__).resolve().parents[2] / "demo" / "avviksvarsel" / "public"
-    for original, variant in main._DEV_VARSEL_ASSETS.items():
-        assert (public / original).is_file(), original
-        assert (public / variant).is_file(), variant
 
 
 def _run():

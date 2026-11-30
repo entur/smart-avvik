@@ -3,18 +3,11 @@
 # ingress routes each path prefix to one or the other on the same host, so the pages keep calling
 # their APIs by relative path and the SSO cookie stays on one origin.
 #
-# Build context is demo/: every app builds from its own directory alone. Each vite.config.ts
-# writes to ../../disruptions/api/<x>_static, which from /build/demo/<app> is
-# /build/disruptions/api/<x>_static.
-#
-# The six app stages are the same as the root Dockerfile's (the API image still serves the bundles
-# until that copy is removed); test_web_image.py fails if the two lists or node images differ.
+# Build context is demo/: every app builds from its own directory alone, into its own dist/.
 
 # ---- Stage 1: build the Vite front-ends -----------------------------------
 # Vite 8 needs Node >=20.19 / >=22.12; node:24-slim (the current LTS line) satisfies that.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS frontends
-
-RUN mkdir -p /build/disruptions/api
 
 # Deps first (cache-friendly: only re-runs when a lockfile changes), then sources, then build.
 WORKDIR /build/demo/reisedemo
@@ -56,7 +49,7 @@ RUN npm run build
 # The commit, served at /varsel/version.txt (no-cache) so the deploy smoke can tell this build from
 # the one before. After the builds, so a new commit busts no cached layer.
 ARG GIT_SHA
-RUN printf '%s\n' "${GIT_SHA}" > /build/disruptions/api/varsel_static/version.txt
+RUN printf '%s\n' "${GIT_SHA}" > /build/demo/avviksvarsel/dist/version.txt
 
 # ---- Stage 2: nginx --------------------------------------------------------
 # Unprivileged variant: listens on 8080 and runs as uid 101. Its entrypoint renders
@@ -73,12 +66,12 @@ COPY nginx/swaps-dev.conf nginx/sso-true.conf /etc/nginx/smart-avvik/
 COPY --chmod=0755 nginx/sso-required.envsh /docker-entrypoint.d/05-sso-required.envsh
 
 # Each bundle at the path its Vite `base` names. /rushvarsel is togmelding's bundle.
-COPY --from=frontends /build/disruptions/api/demo_static /srv/smart-avvik/demo
-COPY --from=frontends /build/disruptions/api/varsel_static /srv/smart-avvik/varsel
-COPY --from=frontends /build/disruptions/api/historikk_static /srv/smart-avvik/historikk
-COPY --from=frontends /build/disruptions/api/meldinger_static /srv/smart-avvik/meldinger
-COPY --from=frontends /build/disruptions/api/togmelding_static /srv/smart-avvik/rushvarsel
-COPY --from=frontends /build/disruptions/api/rushhistorikk_static /srv/smart-avvik/rushhistorikk
+COPY --from=frontends /build/demo/reisedemo/dist /srv/smart-avvik/demo
+COPY --from=frontends /build/demo/avviksvarsel/dist /srv/smart-avvik/varsel
+COPY --from=frontends /build/demo/varselhistorikk/dist /srv/smart-avvik/historikk
+COPY --from=frontends /build/demo/meldinger/dist /srv/smart-avvik/meldinger
+COPY --from=frontends /build/demo/togmelding/dist /srv/smart-avvik/rushvarsel
+COPY --from=frontends /build/demo/rushhistorikk/dist /srv/smart-avvik/rushhistorikk
 
 # Unset reads as production, as in disruptions/api/deployment.py. The dev release sets "dev".
 ENV SMART_AVVIK_ENVIRONMENT=prd

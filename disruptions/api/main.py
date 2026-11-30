@@ -2692,6 +2692,8 @@ app.include_router(sso.router)
 
 # --- How long a browser may keep a static file ----------------------------------------------
 #
+# Only /eval is mounted here now; the front-ends' nginx image (demo/nginx/) applies the same policy.
+#
 # Starlette's StaticFiles sends ETag and Last-Modified but no Cache-Control, and a response with
 # neither Cache-Control nor Expires is *heuristically* cacheable: the browser is free to invent a
 # freshness lifetime (commonly a tenth of the age since Last-Modified) and skip revalidating
@@ -2723,11 +2725,8 @@ class _VersionedStaticFiles(StaticFiles):
     the page keeps working, it is just the wrong version of it.
     """
 
-    def __init__(self, *args, swaps: dict[str, str] | None = None, **kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Request path -> file actually served, for per-environment variants of files whose URL is
-        # baked into the one image every environment shares (see _DEV_VARSEL_ASSETS).
-        self._swaps = swaps or {}
         # Resolved once, and it has to be resolved at all: StaticFiles hands file_response the
         # REALPATH of the file (it resolves symlinks before serving, so a client cannot escape the
         # mount) while `directory` stays exactly as it was passed in. Compare the two unresolved
@@ -2736,10 +2735,6 @@ class _VersionedStaticFiles(StaticFiles):
         # it failed when first written: caught by the tests on macOS, where a temp dir under
         # /var/... resolves to /private/var/..., and it would NOT have shown up in the container.
         self._root = Path(self.directory).resolve()
-
-    def get_path(self, scope):
-        path = super().get_path(scope)
-        return self._swaps.get(path, path)
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         # Set on the RESPONSE, deliberately, rather than before the super() call. The base method
@@ -2780,124 +2775,9 @@ if _EVAL_STATIC_DIR.is_dir():
 else:
     logger.info("No eval_static/ directory; /eval not mounted (run export_eval.sh to build it)")
 
-# The journey-prediction demo UI (demo/reisedemo), built to static assets by its build script.
-# Same pattern as /eval: generated directory, mounted only when present. The data behind it is
-# served by the /demo-api endpoints below.
-_DEMO_STATIC_DIR = Path(__file__).parent / "demo_static"
-if _DEMO_STATIC_DIR.is_dir():
-    app.mount("/demo", _VersionedStaticFiles(directory=_DEMO_STATIC_DIR, html=True), name="demo")
-    logger.info("Mounted demo UI at /demo from %s", _DEMO_STATIC_DIR)
-else:
-    logger.info("No demo_static/ directory; /demo not mounted (run demo/reisedemo/build.sh)")
-
-# The Avviksvarsel PWA (demo/avviksvarsel), built to static assets by its build script. Same
-# generated-directory pattern as /eval and /demo; the manifest, service worker and icons ship in
-# this directory and are served at /varsel/. Its data + push endpoints are /varsel-api (above).
-_VARSEL_STATIC_DIR = Path(__file__).parent / "varsel_static"
-# dev serves its own icon set («KI-lab dev» on a white band, make_icons.py) under the prd names, so
-# a dev install cannot be mistaken for prd on a home screen or in a notification. Swapped here
-# rather than by URL because the manifest, index.html and the push payload name these paths in the
-# one image every environment runs. Import-time, like the other environment gates in this file.
-_DEV_VARSEL_ASSETS = {
-    "icons/pwa-192.png": "icons/pwa-192-dev.png",
-    "icons/pwa-512.png": "icons/pwa-512-dev.png",
-    "icons/pwa-512-maskable.png": "icons/pwa-512-maskable-dev.png",
-    "icons/apple-touch-icon-180.png": "icons/apple-touch-icon-180-dev.png",
-    "favicon.svg": "favicon-dev.svg",
-    "favicon-32.png": "favicon-dev-32.png",
-    "favicon-16.png": "favicon-dev-16.png",
-}
-if _VARSEL_STATIC_DIR.is_dir():
-    app.mount(
-        "/varsel",
-        _VersionedStaticFiles(
-            directory=_VARSEL_STATIC_DIR,
-            html=True,
-            swaps=_DEV_VARSEL_ASSETS if deployment.environment_label() == "dev" else None,
-        ),
-        name="varsel",
-    )
-    logger.info("Mounted avviksvarsel PWA at /varsel from %s", _VARSEL_STATIC_DIR)
-else:
-    logger.info("No varsel_static/ directory; /varsel not mounted (run demo/avviksvarsel/build.sh)")
-
-# The Varselhistorikk UI (demo/varselhistorikk) — which alert decisions were taken and how they
-# turned out. Same generated-directory pattern as the mounts above; its data comes from
-# /historikk-api (registered further up, before these mounts).
-_HISTORIKK_STATIC_DIR = Path(__file__).parent / "historikk_static"
-if _HISTORIKK_STATIC_DIR.is_dir():
-    app.mount(
-        "/historikk", _VersionedStaticFiles(directory=_HISTORIKK_STATIC_DIR, html=True), name="historikk"
-    )
-    logger.info("Mounted varselhistorikk UI at /historikk from %s", _HISTORIKK_STATIC_DIR)
-else:
-    logger.info(
-        "No historikk_static/ directory; /historikk not mounted "
-        "(run demo/varselhistorikk/build.sh)"
-    )
-
-# The Togmelding page (demo/togmelding) — the rush-hour forecast, rendered from
-# /rushvarsel-api/today. Same generated-directory pattern as the mounts above: it was a single
-# COMMITTED hand-written HTML file until 2026-09-01, when it moved onto Entur Linje to match
-# /varsel — which means npm packages, and therefore a Vite bundle built in the image.
-#
-# Gated on SHOW_RUSHVARSEL (deployment.show_rushvarsel), the master gate over the whole product:
-# with it off the page is simply never mounted, so /rushvarsel and /rushvarsel/ both answer a
-# plain 404 because no route claims the path, exactly as if the surface had never shipped. Read at
-# import, unlike every other check on this flag — a mount cannot be conditioned per request
-# without a StaticFiles subclass, and Mount's own path regex would answer the bare /rushvarsel
-# with a 307 to the trailing slash BEFORE any per-request check could 404 it. An env flag only
-# changes on a pod restart anyway, which is also when this line is re-read.
-_TOGMELDING_STATIC_DIR = Path(__file__).parent / "togmelding_static"
-if not deployment.show_rushvarsel():
-    logger.info("SHOW_RUSHVARSEL is off; /rushvarsel not mounted (the whole surface 404s)")
-elif _TOGMELDING_STATIC_DIR.is_dir():
-    app.mount(
-        "/rushvarsel",
-        _VersionedStaticFiles(directory=_TOGMELDING_STATIC_DIR, html=True),
-        name="rushvarsel",
-    )
-    logger.info("Mounted rushvarsel page at /rushvarsel from %s", _TOGMELDING_STATIC_DIR)
-else:
-    logger.info(
-        "No togmelding_static/ directory; /rushvarsel not mounted "
-        "(run demo/togmelding/build.sh)"
-    )
-
-# The Meldinger UI (demo/meldinger) — the same decisions, replayed through today's prompt.
-# Same generated-directory pattern as the mounts above; its data comes from /meldinger-api, which
-# is registered unconditionally beside it (see the router above for what the surface publishes).
-# The Rushhistorikk UI (demo/rushhistorikk) — did the rush forecasts land, and did we tell
-# anybody? Same generated-directory pattern as the mounts above; its data comes from
-# /rushhistorikk-api, registered unconditionally beside it.
-_RUSHHISTORIKK_STATIC_DIR = Path(__file__).parent / "rushhistorikk_static"
-if _RUSHHISTORIKK_STATIC_DIR.is_dir():
-    app.mount(
-        "/rushhistorikk",
-        _VersionedStaticFiles(directory=_RUSHHISTORIKK_STATIC_DIR, html=True),
-        name="rushhistorikk",
-    )
-    logger.info("Mounted rushhistorikk UI at /rushhistorikk from %s", _RUSHHISTORIKK_STATIC_DIR)
-else:
-    logger.info(
-        "No rushhistorikk_static/ directory; /rushhistorikk not mounted "
-        "(run demo/rushhistorikk/build.sh)"
-    )
-
-
-_MELDINGER_STATIC_DIR = Path(__file__).parent / "meldinger_static"
-if _MELDINGER_STATIC_DIR.is_dir():
-    app.mount(
-        "/meldinger",
-        _VersionedStaticFiles(directory=_MELDINGER_STATIC_DIR, html=True),
-        name="meldinger",
-    )
-    logger.info("Mounted meldinger UI at /meldinger from %s", _MELDINGER_STATIC_DIR)
-else:
-    logger.info(
-        "No meldinger_static/ directory; /meldinger not mounted "
-        "(run demo/meldinger/build.sh)"
-    )
+# The front-ends (/demo, /varsel, /historikk, /meldinger, /rushvarsel, /rushhistorikk) are served
+# by their own nginx image (demo/Dockerfile), which the ingress routes their prefixes to. Their data
+# comes from the *-api routers above. /rushvarsel's SHOW_RUSHVARSEL gate is the ingress route there.
 
 
 def get_last_ingestion_time() -> datetime | None:

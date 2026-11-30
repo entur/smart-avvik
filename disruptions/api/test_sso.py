@@ -581,8 +581,8 @@ def test_main_wires_the_gate():
         response = client.get("/auth/login")
         assert response.status_code == 302
         assert response.headers["location"].startswith(f"https://{_DOMAIN}/authorize?")
-        # The middleware answers before any route or mount, so this holds whether or not the
-        # gitignored historikk_static build exists where the suite runs.
+        # The middleware answers before any route, so the API gates the page path too, though
+        # nginx serves the page itself.
         response = client.get("/historikk", headers={"accept": "text/html"})
         assert response.status_code == 302
         assert response.headers["location"].startswith("/auth/login")

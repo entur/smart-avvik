@@ -475,8 +475,8 @@ def test_neither_the_page_nor_the_api_answers_while_the_master_gate_is_off():
     assert client.get("/rushvarsel-api/today").status_code == 404
     assert client.get("/rushvarsel-api/config").status_code == 404
     assert client.get("/rushvarsel-api/outlook", params={"device_id": "d-1"}).status_code == 404
-    # The page, on both spellings: a per-request gate inside a mounted StaticFiles would answer
-    # the first of these with a 307 to the second, which is why the mount is skipped instead.
+    # The page is the web image's, whose ingress route the deploy drops with the flag; the API
+    # must not answer for it on either spelling.
     assert client.get("/rushvarsel", follow_redirects=False).status_code == 404
     assert client.get("/rushvarsel/").status_code == 404
     # The old path's redirect too: it would hand a reader the new name.
@@ -489,8 +489,6 @@ def test_neither_the_page_nor_the_api_answers_while_the_master_gate_is_off():
     # The gate is about ONE product: the sibling surfaces still answer and are still published.
     assert client.get("/varsel-api/config").status_code == 200
     assert "/varsel-api/config" in schema
-    # The page's directory constant is untouched, so flipping the flag needs no other change.
-    assert main._TOGMELDING_STATIC_DIR.name == "togmelding_static"
 
 
 # --- The webhook channel's gate and its (non-)effect on the cycle -------------------
