@@ -14,7 +14,7 @@
     "@entur/a11y": "catalog:",
     "@entur/alert": "catalog:",
     "@entur/button": "catalog:",
-    "@entur/chip": "^0.13.1",
+    "@entur/chip": "^0.14.1",
     "@entur/dropdown": "^9.3.1",
     "@entur/expand": "catalog:",
     "@entur/form": "catalog:",
