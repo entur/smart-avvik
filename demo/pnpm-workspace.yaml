@@ -1,0 +1,42 @@
+# The six apps under demo/ are one pnpm workspace with one lockfile, so Dependabot opens one PR per
+# bump for all of them. demo/huskehjulet is plain HTML and not part of it.
+packages:
+  - avviksvarsel
+  - meldinger
+  - reisedemo
+  - rushhistorikk
+  - togmelding
+  - varselhistorikk
+
+# Every dependency more than one app declares has its range here once; the apps name it as
+# `catalog:`. A dependency only one app uses stays in that app's package.json.
+catalog:
+  '@entur/a11y': ^0.4.1
+  '@entur/alert': ^0.22.1
+  '@entur/button': ^5.1.1
+  '@entur/expand': ^4.0.7
+  '@entur/form': ^10.3.1
+  '@entur/icons': ^10.0.6
+  '@entur/layout': ^5.0.1
+  '@entur/loader': ^0.9.0
+  '@entur/menu': ^7.4.1
+  '@entur/tokens': ^4.2.0
+  '@entur/typography': ^3.0.7
+  '@types/react': ^19.3.0
+  '@types/react-dom': ^19.3.0
+  '@vitejs/plugin-react': ^6.3.0
+  'react': ^19.3.1
+  'react-dom': ^19.3.1
+  'typescript': ^7.0.2
+  'vite': ^8.4.0
+
+# pnpm refuses versions published less than a day ago. Dependabot's cooldown (4 days) exempts
+# @entur/*, so its bumps can be fresher than that; exempt them here too, or their PRs fail CI.
+minimumReleaseAgeExclude:
+  - '@entur/*'
+
+# Keeps pnpm-lock.yaml one YAML document. With a packageManager pin pnpm 12 otherwise writes its own
+# version into a leading document, which GitHub's dependency graph read as the whole lockfile until
+# 2026-11 (dependabot-core#15904): no Dependabot alerts, and open ones closed as fixed. The cost: pnpm
+# no longer switches itself to the pinned version. CI and the image get it through corepack.
+pmOnFail: ignore

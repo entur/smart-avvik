@@ -168,12 +168,14 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   <image>` runs the image and checks all of it (CI's `docker-web-check`); `test_web_image.py` pins
   the image's sources to `sso.PROTECTED_PREFIXES`, the Vite bases and the icon files, and keeps
   node out of the API image. Locally: `docker build -t web -f demo/Dockerfile demo &&
-  demo/nginx/check.sh web`. To develop a page, run uvicorn on :8000 and the app's `npm run dev`,
+  demo/nginx/check.sh web`. To develop a page, run uvicorn on :8000 and the app's `pnpm dev`,
   which proxies its `-api` there; for a gated page, sign in first at
   `http://localhost:8000/auth/login` with SSO configured (a cookie ignores the port, and it is not
-  `Secure` on localhost). The six apps are one npm workspace (`demo/package.json`, one lockfile, one
-  `demo/node_modules`): `npm install` and `npm run dev` work from an app's directory, but run
-  `npm ci` only in `demo/`, since inside an app it prunes the other apps' packages.
+  `Secure` on localhost). The six apps are one **pnpm** workspace (`demo/pnpm-workspace.yaml`,
+  one `pnpm-lock.yaml`): `pnpm install` anywhere under `demo/` installs all six, and a dependency
+  more than one app uses has its range once, in the workspace file's `catalog`, which the apps
+  name as `catalog:`. pnpm's version is pinned by `demo/package.json`'s `packageManager`; get it
+  with `corepack enable` (Node 25+ no longer bundles corepack: `npm i -g corepack` first).
   **Adding a page or an API path**: a new API prefix needs nothing outside this repository (the
   ingress sends `/` to the API) unless it starts with a page prefix (`/varsel...`), which must then
   be listed beside the six `*-api` entries, since Traefik's Prefix match is character-wise. A new

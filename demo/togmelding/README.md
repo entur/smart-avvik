@@ -58,7 +58,7 @@ placeholder in either copy. **Edit both, or that suite fails.**
 
 ```sh
 ./build.sh          # -> dist/ (gitignored)
-npm run dev         # local dev; proxies /rushvarsel-api and /varsel-api to localhost:8000
+pnpm dev            # local dev; proxies /rushvarsel-api and /varsel-api to localhost:8000
 ```
 
 The web image (`demo/Dockerfile`) builds it. Until 2026-09-01 this page was a single hand-written

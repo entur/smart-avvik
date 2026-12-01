@@ -121,8 +121,8 @@ sykel skanner ET-partisjoner på flere GB uten av-knapp. Stub `:8000` med `http.
 JSON på `/rushhistorikk-api/config` og `/rushhistorikk-api/days`, og kjør:
 
 ```sh
-npm install
-npm run dev      # Vite proxyer /rushhistorikk-api til :8000; åpne /rushhistorikk/
+pnpm install
+pnpm dev         # Vite proxyer /rushhistorikk-api til :8000; åpne /rushhistorikk/
 ```
 
 `base` i `vite.config.ts` er `/rushhistorikk/`, så URL-en lokalt har med prefikset.
@@ -130,10 +130,10 @@ npm run dev      # Vite proxyer /rushhistorikk-api til :8000; åpne /rushhistori
 ## Bygge
 
 ```sh
-./build.sh       # npm install + npm run build -> dist/
+./build.sh       # pnpm install + pnpm build -> dist/
 ```
 
-Utdata er gitignorert; web-imaget (`demo/Dockerfile`) bygger den selv. `npm run build`
+Utdata er gitignorert; web-imaget (`demo/Dockerfile`) bygger den selv. `pnpm build`
 kjører `tsc -b` først, så en typefeil feiler image-bygget — det finnes ingen egen frontend-jobb i CI.
 
 ## Tilgang

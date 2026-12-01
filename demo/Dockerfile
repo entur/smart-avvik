@@ -3,31 +3,35 @@
 # ingress routes each path prefix to one or the other on the same host, so the pages keep calling
 # their APIs by relative path and the SSO cookie stays on one origin.
 #
-# Build context is demo/, an npm workspace: one lockfile for the six apps, each built into its own
+# Build context is demo/, a pnpm workspace: one lockfile for the six apps, each built into its own
 # dist/.
 
 # ---- Stage 1: build the Vite front-ends -----------------------------------
 # Vite 8 needs Node >=20.19 / >=22.12; node:24-slim (the current LTS line) satisfies that.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS frontends
 
+# pnpm at the version demo/package.json's packageManager pins, through the image's corepack.
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+
 # Deps first (cache-friendly: only re-runs when a manifest or the lockfile changes), then sources,
 # then one build per app. One RUN, not six: gha-docker's hadolint fails on info-level DL3059.
 WORKDIR /build/demo
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY reisedemo/package.json reisedemo/
 COPY avviksvarsel/package.json avviksvarsel/
 COPY varselhistorikk/package.json varselhistorikk/
 COPY meldinger/package.json meldinger/
 COPY togmelding/package.json togmelding/
 COPY rushhistorikk/package.json rushhistorikk/
-RUN npm ci --no-fund --no-audit
+RUN pnpm install --frozen-lockfile
 COPY . ./
-RUN npm run build -w reisedemo \
- && npm run build -w avviksvarsel \
- && npm run build -w varselhistorikk \
- && npm run build -w meldinger \
- && npm run build -w togmelding \
- && npm run build -w rushhistorikk
+RUN pnpm --filter reisedemo build \
+ && pnpm --filter avviksvarsel build \
+ && pnpm --filter varselhistorikk build \
+ && pnpm --filter meldinger build \
+ && pnpm --filter togmelding build \
+ && pnpm --filter rushhistorikk build
 
 # The commit, served at /varsel/version.txt (no-cache) so the deploy smoke can tell this build from
 # the one before. After the builds, so a new commit busts no cached layer.

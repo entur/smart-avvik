@@ -51,7 +51,7 @@ updates:
 
   - package-ecosystem: "npm"
     directories:
-      # The six apps are one npm workspace with one lockfile, so a bump is one PR for all of them.
+      # The six apps are one pnpm workspace with one lockfile, so a bump is one PR for all of them.
       - "/demo"
       - "/integrations/firebase-notifications"
       - "/integrations/notifications-client"
