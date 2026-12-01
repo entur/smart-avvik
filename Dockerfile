@@ -27,12 +27,16 @@ FROM python:3.13-slim AS pybuild
 # the image's CPython so the venv is 3.13 (never a uv-downloaded interpreter).
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 ENV UV_LINK_MODE=copy \
-    UV_PYTHON_PREFERENCE=only-system
+    UV_PYTHON_PREFERENCE=only-system \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
 
+# The `api` dependency group at the versions in uv.lock, which are the versions CI tests and
+# Dependabot updates. --only-group leaves out the notebook stack in [project.dependencies], and
+# --no-install-project the project itself. --locked fails the build when uv.lock is out of date
+# with pyproject.toml; --frozen would ship an image without a newly declared package.
 WORKDIR /app
-COPY disruptions/api/requirements.txt .
-RUN uv venv /opt/venv \
- && uv pip install --python /opt/venv/bin/python --no-cache -r requirements.txt
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --only-group api --no-install-project --no-cache
 
 # ---- Stage 2: the distroless runtime image --------------------------------
 # main.py loads its sibling *.sql files (and eval_static/) via Path(__file__).parent,

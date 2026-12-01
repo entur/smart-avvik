@@ -645,7 +645,7 @@ def test_worker_spans_join_the_cycles_trace_rather_than_becoming_roots():
         if not tracing_setup._threading_instrumented():
             raise AssertionError(
                 "opentelemetry-instrumentation-threading is not installed in this environment; "
-                "it is in requirements.txt and in ci.yml's --with list"
+                "it is in pyproject.toml's api group and in ci.yml's --with list"
             )
         with tracing_setup.span("varsel_match") as parent:
             expected = parent.get_span_context()

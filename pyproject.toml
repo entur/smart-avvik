@@ -34,12 +34,11 @@ dev = [
     "mypy>=2.3.0",
     "ruff>=0.16.0",
 ]
-# The /disruptions API's complete runtime deps. The image still installs
-# disruptions/api/requirements.txt, so keep the two in step until it installs this group from uv.lock.
-# A plain `uv sync` includes this group, so the environment can import and run the API and its test
-# suites, in an IDE as much as on the command line. Only `py_vapid` and `cryptography` are imported
-# at module level (varsel.py, test_varsel_api.py) and both arrive with pywebpush; the rest are
-# imported lazily inside functions.
+# The /disruptions API's complete runtime deps: the Dockerfile installs exactly this group, at the
+# versions in uv.lock (`uv sync --locked --only-group api`). Many entries are imported lazily inside
+# functions, so one missing from this group passes the tests, starts the pod, and fails at first
+# use. A plain `uv sync` includes this group too, so the local environment can run the API and its
+# test suites.
 api = [
     "fastapi>=0.165.0",
     # uvicorn's [standard] extra, minus what the API does not use (websockets, watchfiles for
