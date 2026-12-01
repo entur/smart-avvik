@@ -7,12 +7,14 @@
 # dist/.
 
 # ---- Stage 1: build the Vite front-ends -----------------------------------
-# Vite 8 needs Node >=20.19 / >=22.12; node:24-slim (the current LTS line) satisfies that.
-FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS frontends
+# Vite 8 needs Node >=20.19 / >=22.12; node:26-slim (the current LTS line) satisfies that.
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS frontends
 
-# pnpm at the version demo/package.json's packageManager pins, through the image's corepack.
+# pnpm at the version demo/package.json's packageManager pins, through corepack. Node 25+ no
+# longer ships corepack, so it comes from npm, pinned.
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+RUN npm install -g corepack@0.36.0 --no-fund --no-audit \
+ && corepack enable
 
 # Deps first (cache-friendly: only re-runs when a manifest or the lockfile changes), then sources,
 # then one build per app. One RUN, not six: gha-docker's hadolint fails on info-level DL3059.
