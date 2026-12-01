@@ -9,25 +9,25 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@entur/a11y": "^0.4.1",
-    "@entur/alert": "^0.22.1",
-    "@entur/button": "^5.1.1",
-    "@entur/expand": "^4.0.7",
-    "@entur/form": "^10.3.1",
-    "@entur/icons": "^10.0.6",
-    "@entur/layout": "^5.0.1",
-    "@entur/loader": "^0.9.0",
-    "@entur/menu": "^7.4.1",
-    "@entur/tokens": "^4.2.0",
-    "@entur/typography": "^3.0.7",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "@entur/a11y": "catalog:",
+    "@entur/alert": "catalog:",
+    "@entur/button": "catalog:",
+    "@entur/expand": "catalog:",
+    "@entur/form": "catalog:",
+    "@entur/icons": "catalog:",
+    "@entur/layout": "catalog:",
+    "@entur/loader": "catalog:",
+    "@entur/menu": "catalog:",
+    "@entur/tokens": "catalog:",
+    "@entur/typography": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }

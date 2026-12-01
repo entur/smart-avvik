@@ -43,7 +43,7 @@ To lag, samme tabeller (`disruptions.demo_predictions`, `demo_calls`, `demo_stop
 cd disruptions/api && uv run uvicorn main:app --port 8000
 
 # frontend med hot reload (proxyer /demo-api til :8000)
-cd demo/reisedemo && npm install && npm run dev
+cd demo/reisedemo && pnpm install && pnpm dev
 ```
 
 ## Bygge og deploye

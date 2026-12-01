@@ -11,7 +11,7 @@ would sit on the phone under the Entur mark and push a notification carrying it 
 a page-level reskin does not reach. It reuses the bell glyph already drawn here for the Android
 badge, on the petrol accent /demo uses: a notification app, saying nothing about who runs it.
 
-Regenerate with (after `npm ci` in demo/, which brings the Nationale font files):
+Regenerate with (after `pnpm install`, which brings the Nationale font files):
     uv run --with pillow --with fonttools --with svg.path python demo/avviksvarsel/scripts/make_icons.py
 
 Outputs into demo/avviksvarsel/public/:
@@ -40,8 +40,7 @@ SS = 4  # supersample factor for crisp anti-aliased edges
 
 OUT = Path(__file__).resolve().parent.parent / "public"
 ICONS = OUT / "icons"
-# The demo/ workspace hoists every dependency to demo/node_modules.
-FONTS = OUT.parent.parent / "node_modules" / "@entur" / "typography" / "fonts"
+FONTS = OUT.parent / "node_modules" / "@entur" / "typography" / "fonts"
 
 # Linje colours for the Entur tile.
 CORAL = "#ff5959"  # the Entur logo's underline
@@ -74,7 +73,7 @@ def _font(name: str):
 
     path = FONTS / f"Entur-Nationale-{name}.woff"
     if not path.exists():
-        raise SystemExit(f"{path} is missing: run `npm ci` in demo/ first")
+        raise SystemExit(f"{path} is missing: run `pnpm install` first")
     return TTFont(path)
 
 

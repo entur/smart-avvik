@@ -26,7 +26,7 @@ _DEMO = _REPO / "demo"
 
 
 def _apps(dockerfile: Path) -> list[str]:
-    return re.findall(r"npm run build -w (\S+)", dockerfile.read_text())
+    return re.findall(r"pnpm --filter (\S+) build", dockerfile.read_text())
 
 
 def _node_from(dockerfile: Path) -> str:
@@ -54,18 +54,36 @@ def test_the_api_image_builds_no_front_end():
     assert "@sha256:" in _node_from(_DEMO / "Dockerfile")
 
 
-def test_the_apps_are_one_npm_workspace():
-    """demo/ is one npm workspace, so Dependabot opens one PR per bump for every app. An app built
-    in the Dockerfile but left out of the workspace, or carrying its own lockfile again, would
-    install apart from the others."""
+def test_the_apps_are_one_pnpm_workspace():
+    """demo/ is one pnpm workspace, so Dependabot opens one PR per bump for every app, and a range
+    more than one app uses is written once, in the catalog. An app built in the Dockerfile but left
+    out of the workspace, a lockfile of its own, or a shared range written in an app would each
+    undo part of that."""
     import json
 
-    workspaces = json.loads((_DEMO / "package.json").read_text())["workspaces"]
-    assert sorted(workspaces) == sorted(_apps(_DEMO / "Dockerfile")), workspaces
-    assert (_DEMO / "package-lock.json").is_file()
-    for app in workspaces:
+    workspace = (_DEMO / "pnpm-workspace.yaml").read_text()
+    packages = re.search(r"^packages:\n((?:  - \S+\n)+)", workspace, re.MULTILINE)
+    assert packages, "pnpm-workspace.yaml has no packages list"
+    apps = re.findall(r"  - (\S+)", packages.group(1))
+    assert sorted(apps) == sorted(_apps(_DEMO / "Dockerfile")), apps
+    # One YAML document: a leading one (pnpm 12's own version) hid the whole lockfile from GitHub's
+    # dependency graph, and so from Dependabot alerts. pmOnFail: ignore keeps pnpm from writing it.
+    lockfile = (_DEMO / "pnpm-lock.yaml").read_text()
+    assert not re.search(r"^---$", lockfile, re.MULTILINE), "pnpm-lock.yaml has several documents"
+    assert re.search(r"^pmOnFail: ignore$", workspace, re.MULTILINE)
+    assert not (_DEMO / "package-lock.json").exists()
+    assert json.loads((_DEMO / "package.json").read_text())["packageManager"].startswith("pnpm@")
+    declared: dict[str, list[str]] = {}
+    for app in apps:
         assert not (_DEMO / app / "package-lock.json").exists(), app
         assert f"COPY {app}/package.json {app}/" in (_DEMO / "Dockerfile").read_text(), app
+        manifest = json.loads((_DEMO / app / "package.json").read_text())
+        for section in ("dependencies", "devDependencies"):
+            for name, spec in manifest.get(section, {}).items():
+                declared.setdefault(name, []).append(spec)
+    for name, specs in declared.items():
+        if len(specs) > 1:
+            assert set(specs) == {"catalog:"}, (name, specs)
     dependabot = (_REPO / ".github" / "dependabot.yml").read_text()
     assert '- "/demo"\n' in dependabot
     assert not re.search(r'- "/demo/', dependabot), "a demo app is listed on its own again"

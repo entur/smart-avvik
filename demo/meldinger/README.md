@@ -170,8 +170,8 @@ BigQuery-klient med `meldinger.configure()`.
 uv run uvicorn main:app --reload --port 8000
 
 # Denne appen
-npm install
-npm run dev        # Vite proxier /meldinger-api til localhost:8000
+pnpm install
+pnpm dev           # Vite proxier /meldinger-api til localhost:8000
 ```
 
 ## Bygge
@@ -180,7 +180,7 @@ npm run dev        # Vite proxier /meldinger-api til localhost:8000
 ./build.sh         # -> dist/ (gitignorert)
 ```
 
-I CI bygges den av web-imaget (`demo/Dockerfile`). `npm run build` kjører `tsc -b`, så en
+I CI bygges den av web-imaget (`demo/Dockerfile`). `pnpm build` kjører `tsc -b`, så en
 TypeScript-feil stopper image-bygget — det finnes ingen egen frontend-jobb, og ingen
 frontend-testkjører i dette repoet. Typene er porten.
 

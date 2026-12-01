@@ -170,8 +170,8 @@ export VAPID_PRIVATE_KEY VAPID_PUBLIC_KEY VAPID_SUBJECT
 uv run --with pywebpush --with google-cloud-storage uvicorn main:app --reload --port 8000
 
 # 2. Frontend (from demo/avviksvarsel/):
-npm install
-npm run dev            # Vite dev server, proxying /varsel-api -> localhost:8000
+pnpm install
+pnpm dev               # Vite dev server, proxying /varsel-api -> localhost:8000
 ```
 
 Push requires a secure context; `localhost` counts, so end-to-end push works locally in Chrome.
@@ -197,7 +197,7 @@ retention, deletion/subject-rights, staged rollout, reviewer usage, and rollback
 `docs/feedback/README.md` in smart-avvik-deployment-config.
 
 Regenerate the PWA icons — the navy KI-lab tile for the default brand, a white bell on petrol
-for `?brand=none` — after changing the design (needs `npm ci` in `demo/` first, for the Nationale fonts):
+for `?brand=none` — after changing the design (needs `pnpm install` first, for the Nationale fonts):
 
 ```sh
 uv run --with pillow --with fonttools --with svg.path python scripts/make_icons.py

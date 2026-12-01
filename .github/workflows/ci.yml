@@ -51,9 +51,8 @@ jobs:
           cache: npm
           # Every lockfile this job runs `npm ci` against. The input is multi-line by design: naming
           # only one means the other packages' installs are uncached, which is silent -- a slower job
-          # is not a failing job, so nothing would ever surface it.
+          # is not a failing job, so nothing would ever surface it. demo/ is pnpm, cached below.
           cache-dependency-path: |
-            demo/package-lock.json
             integrations/notifications-client/package-lock.json
             integrations/firebase-notifications/package-lock.json
       - name: Install uv
@@ -153,12 +152,26 @@ jobs:
             uv run python "$suite"
             echo "::endgroup::"
           done
-      # demo/ is one npm workspace: install at its root, test the one app that has tests.
+      # demo/ is one pnpm workspace, at the pnpm version demo/package.json pins (corepack). Its store
+      # is cached on the lockfile, as setup-node caches npm's above.
+      - name: Locate the pnpm store
+        id: pnpm-store
+        working-directory: demo
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          corepack enable
+          echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('demo/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Run Avviksvarsel tests
         working-directory: demo
         run: |
-          npm ci --no-fund --no-audit
-          npm test -w avviksvarsel
+          pnpm install --frozen-lockfile
+          pnpm --filter avviksvarsel test
       # The two `integrations/` packages -- the TypeScript helper a client vendors, and the Firebase
       # receiver built on it. A suite in a NEW top-level directory is invisible to every loop above:
       # those enter disruptions/api, data/feedback and demo only. So these two steps are

@@ -1,12 +1,5 @@
 {
   "name": "smart-avvik-demo",
   "private": true,
-  "workspaces": [
-    "avviksvarsel",
-    "meldinger",
-    "reisedemo",
-    "rushhistorikk",
-    "togmelding",
-    "varselhistorikk"
-  ]
+  "packageManager": "pnpm@12.25.1"
 }
