@@ -2,11 +2,11 @@
 // wording) and the sender footer (T7). A guarded DUPLICATE of demo/avviksvarsel/src/personvern.ts,
 // which is the single source for every published privacy text.
 //
-// Why duplicated rather than imported. This is its own npm app, and the image's node stage copies
-// only `demo/togmelding/` into its build directory (root Dockerfile), so a relative import reaching
-// into `../avviksvarsel/src/` would resolve on a laptop and fail the image build — the worst shape
-// of breakage, since it passes locally. Until 2026-09-01 the reason was different (the page was
-// committed vanilla HTML with no build step at all) but the conclusion and the guard are the same
+// Why duplicated rather than imported. This is its own app in the demo/ workspace, and the apps
+// import nothing from each other, so one can change without rebuilding or re-testing the others.
+// Until 2026-12-01 a cross-app import would also have failed the image build, which copied each
+// app's directory on its own; before 2026-09-01 the page was committed vanilla HTML with no build
+// step at all. The reasons changed, but the conclusion and the guard are the same
 // (plan 2026-08-31-001, KTD8): `disruptions/api/test_personvern_texts.py` resolves these constants
 // out of BOTH modules and asserts they are identical. Edit both, or that suite fails.
 //

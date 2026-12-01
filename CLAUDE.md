@@ -171,11 +171,14 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   demo/nginx/check.sh web`. To develop a page, run uvicorn on :8000 and the app's `npm run dev`,
   which proxies its `-api` there; for a gated page, sign in first at
   `http://localhost:8000/auth/login` with SSO configured (a cookie ignores the port, and it is not
-  `Secure` on localhost).
+  `Secure` on localhost). The six apps are one npm workspace (`demo/package.json`, one lockfile, one
+  `demo/node_modules`): `npm install` and `npm run dev` work from an app's directory, but run
+  `npm ci` only in `demo/`, since inside an app it prunes the other apps' packages.
   **Adding a page or an API path**: a new API prefix needs nothing outside this repository (the
   ingress sends `/` to the API) unless it starts with a page prefix (`/varsel...`), which must then
   be listed beside the six `*-api` entries, since Traefik's Prefix match is character-wise. A new
-  page needs its build in `demo/Dockerfile`'s node stage and its `COPY`, its prefix and its `-api`
+  page needs its directory in `demo/package.json`'s `workspaces`, its build and manifest `COPY` in
+  `demo/Dockerfile`'s node stage and its `dist` `COPY`, its prefix and its `-api`
   sibling in both environments' ingress lists and in `routing_render.sh` there, and, if gated, its
   prefix in `sso.PROTECTED_PREFIXES` and `sso-true.conf`; `test_web_image.py` and
   `routing_render.sh` fail on the halves they can see. The web build's layer cache is off in

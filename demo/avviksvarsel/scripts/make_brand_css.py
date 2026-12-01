@@ -17,7 +17,7 @@ Linje upgrade that moves a colour cannot leave a stale sheet behind unnoticed.
     uv run python demo/avviksvarsel/scripts/make_brand_css.py               # write src/brands/
     uv run python demo/avviksvarsel/scripts/make_brand_css.py --check       # CI-style staleness check
 
-Requires demo/avviksvarsel/node_modules (npm install) -- it reads the published stylesheets.
+Requires demo/node_modules (npm ci in demo/) -- it reads the published stylesheets.
 """
 
 from __future__ import annotations
@@ -40,7 +40,8 @@ from css_colours import (
 from oklch import oklch_to_rgb, rgb_to_oklch
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULES = ROOT / "node_modules" / "@entur"
+# The demo/ workspace hoists every dependency to demo/node_modules.
+MODULES = ROOT.parent / "node_modules" / "@entur"
 OUT_DIR = ROOT / "src" / "brands"
 
 # The stylesheets the app actually loads. KEEP IN STEP WITH src/main.tsx -- a package imported
@@ -212,7 +213,7 @@ def build(brand: Brand) -> tuple[str, Counter]:
     for rel in SHEETS:
         path = MODULES / rel
         if not path.exists():
-            raise SystemExit(f"missing {path} — run `npm install` in {ROOT}")
+            raise SystemExit(f"missing {path} - run `npm ci` in {ROOT.parent}")
         sheet = parse(path.read_text())
         # A skipped at-rule only matters if it holds a colour this brand would have moved;
         # @keyframes carrying rgba(0,0,0,.25) is not a gap, and listing it trains the reader to
@@ -287,7 +288,7 @@ def report(brand: Brand) -> None:
     for rel in SHEETS:
         path = MODULES / rel
         if not path.exists():
-            raise SystemExit(f"missing {path} — run `npm install` in {ROOT}")
+            raise SystemExit(f"missing {path} - run `npm ci` in {ROOT.parent}")
         for rule in parse(path.read_text()).rules:
             for _, value in rule.declarations:
                 for literal in COLOUR_RE.findall(value):

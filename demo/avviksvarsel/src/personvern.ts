@@ -300,8 +300,8 @@ export const T7_AVSENDER: LinkedText = {
 };
 
 // Strings shared with /rushvarsel (demo/togmelding/src/personvern.ts). That is
-// its own npm app, and the image's node stage copies only its own directory, so
-// it cannot import this module and carries duplicated copies instead; a Python
+// its own app in the demo/ workspace, and the apps import nothing from each other,
+// so it carries duplicated copies instead of importing this module; a Python
 // parity test (plan U8) resolves both modules and asserts they match. The same
 // arrangement held when that page was committed vanilla HTML with no build step
 // at all, which is what it was until 2026-09-01.

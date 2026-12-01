@@ -51,12 +51,8 @@ updates:
 
   - package-ecosystem: "npm"
     directories:
-      - "/demo/avviksvarsel"
-      - "/demo/meldinger"
-      - "/demo/reisedemo"
-      - "/demo/rushhistorikk"
-      - "/demo/togmelding"
-      - "/demo/varselhistorikk"
+      # The six apps are one npm workspace with one lockfile, so a bump is one PR for all of them.
+      - "/demo"
       - "/integrations/firebase-notifications"
       - "/integrations/notifications-client"
     schedule:

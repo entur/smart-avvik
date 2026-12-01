@@ -48,9 +48,8 @@ drift — including the JS-vs-Python rounding of the percentage.
 
 The experiment disclaimer and the T7 sender footer live in `src/personvern.ts` — a **duplicate** of
 `demo/avviksvarsel/src/personvern.ts`, which is the single source for every published privacy text.
-This app cannot import it: the web image's build copies only `demo/togmelding/` into its build
-directory, so a relative import into `../avviksvarsel/src/` resolves on a laptop and fails in CI.
-(Before 2026-09-01 the reason was different — no build step at all — and the arrangement was the
+This app does not import it: the apps in the `demo/` workspace import nothing from each other.
+(Before 2026-09-01 the reason was different, no build step at all, and the arrangement was the
 same.) `disruptions/api/test_personvern_texts.py` resolves the constants out of both modules,
 asserts they are identical, asserts this app actually renders each of them, and refuses a bracketed
 placeholder in either copy. **Edit both, or that suite fails.**

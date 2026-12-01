@@ -11,6 +11,10 @@ __marimo__/
 # They are rendered offline (export_eval.sh) and committed, then shipped in the
 # image. Refresh by running disruptions/api/export_eval.sh, then commit and push.
 
+# The demo/ npm workspace: one lockfile (committed) and one node_modules for the six apps. Vite
+# still keeps its cache in each app's node_modules/.vite, so the per-app lines below stay.
+demo/node_modules/
+
 # Built into the web image by demo/Dockerfile; not committed.
 demo/reisedemo/dist/
 demo/reisedemo/node_modules/

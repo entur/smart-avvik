@@ -1,7 +1,7 @@
 // This package is only tested if CI actually enters its directory.
 //
 // The repository's CI runs its suites through three loops -- `disruptions/api`, `data/feedback` and
-// `demo/avviksvarsel` -- and a suite in a NEW top-level directory is invisible to all of them. That
+// `demo` -- and a suite in a NEW top-level directory is invisible to all of them. That
 // gap has cost this repository twice already: a suite that nobody ran, in a job whose green tick
 // meant lint only. So the step is asserted from inside the package it runs, exactly as the Firestore
 // emulator step is asserted from inside `test_notification_store.py`. Deleting the step fails the suite
