@@ -53,7 +53,7 @@ jobs:
           # only one means the other packages' installs are uncached, which is silent -- a slower job
           # is not a failing job, so nothing would ever surface it.
           cache-dependency-path: |
-            demo/avviksvarsel/package-lock.json
+            demo/package-lock.json
             integrations/notifications-client/package-lock.json
             integrations/firebase-notifications/package-lock.json
       - name: Install uv
@@ -153,14 +153,15 @@ jobs:
             uv run python "$suite"
             echo "::endgroup::"
           done
+      # demo/ is one npm workspace: install at its root, test the one app that has tests.
       - name: Run Avviksvarsel tests
-        working-directory: demo/avviksvarsel
+        working-directory: demo
         run: |
           npm ci --no-fund --no-audit
-          npm test
+          npm test -w avviksvarsel
       # The two `integrations/` packages -- the TypeScript helper a client vendors, and the Firebase
       # receiver built on it. A suite in a NEW top-level directory is invisible to every loop above:
-      # those enter disruptions/api, data/feedback and demo/avviksvarsel only. So these two steps are
+      # those enter disruptions/api, data/feedback and demo only. So these two steps are
       # the whole reason those suites run at all, and each package greps THIS file for its own step
       # (`test/ci.test.mjs`), the same self-grep discipline the emulator step above uses -- deleting a
       # step fails the suite rather than quietly halving the build.
@@ -236,7 +237,7 @@ jobs:
     with:
       image_artifact: ${{ needs.docker.outputs.image_artifact }}
 
-  # The front-ends, served by nginx. Context is demo/: each app builds from its own directory.
+  # The front-ends, served by nginx. Context is demo/, one npm workspace holding every app.
   # Those builds run `tsc -b`, so a TypeScript error fails this build.
   docker-web:
     needs: [test, docker-lint-web]

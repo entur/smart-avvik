@@ -6,10 +6,8 @@ Four things nothing else in this repo detects, all of them silent failures:
    source of every published privacy text. It therefore carries DUPLICATED copies of the sender
    line, its link text, the privacy href and the experiment disclaimer, and the duplication is
    guarded rather than shared (KTD8). The REASON changed on 2026-09-01 and the arrangement did not:
-   the page used to be a committed vanilla-HTML file with no build step, and is now its own npm app
-   (`demo/togmelding/`) whose Docker stage copies only its own directory — so a relative import
-   into `../avviksvarsel/src/` would resolve on a laptop and fail the image build, which is worse
-   than a duplicate. Both copies are now TypeScript modules, so this compares RESOLVED CONSTANTS
+   the page used to be a committed vanilla-HTML file with no build step, and is now its own app in
+   the `demo/` workspace (`demo/togmelding/`), and the apps import nothing from each other. Both copies are now TypeScript modules, so this compares RESOLVED CONSTANTS
    rather than searching markup for a substring: strictly tighter, since a text present but never
    rendered no longer passes. What the markup search did carry is kept as its own check — that the
    app actually renders each constant (see below).
@@ -220,9 +218,8 @@ def _shared_texts(path: Path = PERSONVERN_TS) -> dict[str, str]:
     if missing:
         raise ExtractionError(
             f"{path.relative_to(_REPO)} no longer declares {', '.join(missing)}. These are the "
-            "strings /rushvarsel duplicates (its own npm app, whose Docker stage copies only its "
-            "own directory, so it cannot import the /varsel module), so losing them silently "
-            "unguards the duplication."
+            "strings /rushvarsel duplicates (its own app in the demo/ workspace, which imports "
+            "nothing from /varsel), so losing them silently unguards the duplication."
         )
     texts = {
         "TOGMELDING_SENDER_LINE": _resolve(_declaration(source, "TOGMELDING_SENDER_LINE"), source),
@@ -325,10 +322,9 @@ def test_the_shared_text_extraction_finds_every_expected_constant():
 def test_the_togmelding_app_duplicates_the_shared_privacy_texts_verbatim():
     """KTD8: /rushvarsel duplicates these strings because it cannot import the module.
 
-    Its own npm app since 2026-09-01, and the image's node stage copies only `demo/togmelding/`
-    into the build — so a relative import into `../avviksvarsel/src/` would resolve on a laptop and
-    fail in CI. Same duplication as when the page was vanilla HTML, and this is still the only
-    thing keeping the two copies in step.
+    Its own app since 2026-09-01, in the `demo/` workspace since 2026-12-01, and the apps import
+    nothing from each other. Same duplication as when the page was vanilla HTML, and this is still
+    the only thing keeping the two copies in step.
     """
     source = _shared_texts(PERSONVERN_TS)
     copy = _shared_texts(TOGMELDING_TS)

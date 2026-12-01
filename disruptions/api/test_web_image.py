@@ -26,7 +26,7 @@ _DEMO = _REPO / "demo"
 
 
 def _apps(dockerfile: Path) -> list[str]:
-    return re.findall(r"^WORKDIR /build/demo/(\S+)$", dockerfile.read_text(), re.MULTILINE)
+    return re.findall(r"npm run build -w (\S+)", dockerfile.read_text())
 
 
 def _node_from(dockerfile: Path) -> str:
@@ -52,6 +52,23 @@ def test_the_api_image_builds_no_front_end():
     assert len(apps) == 6, apps
     # Pinned, so a rebuild cannot silently resolve to a different image.
     assert "@sha256:" in _node_from(_DEMO / "Dockerfile")
+
+
+def test_the_apps_are_one_npm_workspace():
+    """demo/ is one npm workspace, so Dependabot opens one PR per bump for every app. An app built
+    in the Dockerfile but left out of the workspace, or carrying its own lockfile again, would
+    install apart from the others."""
+    import json
+
+    workspaces = json.loads((_DEMO / "package.json").read_text())["workspaces"]
+    assert sorted(workspaces) == sorted(_apps(_DEMO / "Dockerfile")), workspaces
+    assert (_DEMO / "package-lock.json").is_file()
+    for app in workspaces:
+        assert not (_DEMO / app / "package-lock.json").exists(), app
+        assert f"COPY {app}/package.json {app}/" in (_DEMO / "Dockerfile").read_text(), app
+    dependabot = (_REPO / ".github" / "dependabot.yml").read_text()
+    assert '- "/demo"\n' in dependabot
+    assert not re.search(r'- "/demo/', dependabot), "a demo app is listed on its own again"
 
 
 def test_every_bundle_is_served_at_its_vite_base():

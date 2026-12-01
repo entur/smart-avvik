@@ -3,48 +3,31 @@
 # ingress routes each path prefix to one or the other on the same host, so the pages keep calling
 # their APIs by relative path and the SSO cookie stays on one origin.
 #
-# Build context is demo/: every app builds from its own directory alone, into its own dist/.
+# Build context is demo/, an npm workspace: one lockfile for the six apps, each built into its own
+# dist/.
 
 # ---- Stage 1: build the Vite front-ends -----------------------------------
 # Vite 8 needs Node >=20.19 / >=22.12; node:24-slim (the current LTS line) satisfies that.
 FROM node:24-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS frontends
 
-# Deps first (cache-friendly: only re-runs when a lockfile changes), then sources, then build.
-WORKDIR /build/demo/reisedemo
-COPY reisedemo/package.json reisedemo/package-lock.json ./
+# Deps first (cache-friendly: only re-runs when a manifest or the lockfile changes), then sources,
+# then one build per app. One RUN, not six: gha-docker's hadolint fails on info-level DL3059.
+WORKDIR /build/demo
+COPY package.json package-lock.json ./
+COPY reisedemo/package.json reisedemo/
+COPY avviksvarsel/package.json avviksvarsel/
+COPY varselhistorikk/package.json varselhistorikk/
+COPY meldinger/package.json meldinger/
+COPY togmelding/package.json togmelding/
+COPY rushhistorikk/package.json rushhistorikk/
 RUN npm ci --no-fund --no-audit
-COPY reisedemo/ ./
-RUN npm run build
-
-WORKDIR /build/demo/avviksvarsel
-COPY avviksvarsel/package.json avviksvarsel/package-lock.json ./
-RUN npm ci --no-fund --no-audit
-COPY avviksvarsel/ ./
-RUN npm run build
-
-WORKDIR /build/demo/varselhistorikk
-COPY varselhistorikk/package.json varselhistorikk/package-lock.json ./
-RUN npm ci --no-fund --no-audit
-COPY varselhistorikk/ ./
-RUN npm run build
-
-WORKDIR /build/demo/meldinger
-COPY meldinger/package.json meldinger/package-lock.json ./
-RUN npm ci --no-fund --no-audit
-COPY meldinger/ ./
-RUN npm run build
-
-WORKDIR /build/demo/togmelding
-COPY togmelding/package.json togmelding/package-lock.json ./
-RUN npm ci --no-fund --no-audit
-COPY togmelding/ ./
-RUN npm run build
-
-WORKDIR /build/demo/rushhistorikk
-COPY rushhistorikk/package.json rushhistorikk/package-lock.json ./
-RUN npm ci --no-fund --no-audit
-COPY rushhistorikk/ ./
-RUN npm run build
+COPY . ./
+RUN npm run build -w reisedemo \
+ && npm run build -w avviksvarsel \
+ && npm run build -w varselhistorikk \
+ && npm run build -w meldinger \
+ && npm run build -w togmelding \
+ && npm run build -w rushhistorikk
 
 # The commit, served at /varsel/version.txt (no-cache) so the deploy smoke can tell this build from
 # the one before. After the builds, so a new commit busts no cached layer.

@@ -1,9 +1,9 @@
 // The traffic-light vocabulary: label, adjective and one sentence per level.
 //
 // A guarded DUPLICATE of demo/avviksvarsel/src/levels.ts, for the same reason personvern.ts is
-// duplicated: each front-end is its own npm app and the image's node stage copies only its own
-// directory, so a relative import into the other app resolves on a laptop and fails the image
-// build. disruptions/api/test_togvarsel.py asserts the two copies are byte-identical and that the
+// duplicated: each front-end is its own app in the demo/ workspace and imports nothing from
+// another, so an app can change without rebuilding or re-testing its siblings.
+// disruptions/api/test_togvarsel.py asserts the two copies are byte-identical and that the
 // sentences match the server's togvarsel._LEVEL_TEXT, which the persisted feedback snapshot quotes.
 //
 // «GRØNT / GULT / RØDT», the neuter form, because every sentence the label sits in is about «nivå»

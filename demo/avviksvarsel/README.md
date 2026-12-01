@@ -197,7 +197,7 @@ retention, deletion/subject-rights, staged rollout, reviewer usage, and rollback
 `docs/feedback/README.md` in smart-avvik-deployment-config.
 
 Regenerate the PWA icons — the navy KI-lab tile for the default brand, a white bell on petrol
-for `?brand=none` — after changing the design (needs `npm ci` first, for the Nationale fonts):
+for `?brand=none` — after changing the design (needs `npm ci` in `demo/` first, for the Nationale fonts):
 
 ```sh
 uv run --with pillow --with fonttools --with svg.path python scripts/make_icons.py

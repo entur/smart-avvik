@@ -98,9 +98,9 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   **The published privacy texts stay DUPLICATED, and the reason changed while the arrangement did
   not** (2026-09-01, plan 2026-08-31-001 KTD8): the experiment disclaimer and the T7 sender footer
   live in `demo/togmelding/src/personvern.ts`, a copy of `demo/avviksvarsel/src/personvern.ts`.
-  Before the move the page could not import that module because it had no build step; now it cannot
-  because the web image's build copies **only `demo/togmelding/`**, so a relative import into
-  `../avviksvarsel/src/` resolves on a laptop and fails in CI — the worst shape of breakage.
+  Before the move the page could not import that module because it had no build step; now it does
+  not, because the apps in the `demo/` workspace import nothing from each other (until 2026-12-01 the
+  image built each app's directory on its own, so such an import also failed in CI).
   `disruptions/api/test_personvern_texts.py` now resolves the constants out of BOTH modules and
   compares them, which is tighter than the old markup search (a text present but never rendered
   used to pass) — so it also asserts each constant is actually **referenced** by the app, and the

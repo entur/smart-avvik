@@ -785,8 +785,8 @@ def test_feedback_snapshot_mirrors_the_page():
 
 def test_the_level_vocabulary_is_one_copy_per_app_and_the_copies_agree():
     """/varsel and /rushvarsel each carry `src/levels.ts` — a guarded duplicate, like personvern.ts,
-    because each front-end is its own npm app and the image's node stage copies only its own
-    directory. Until 2026-09-02 the two apps had drifted into GRØNT/GULT/RØDT vs GRØNN/GUL/RØD for
+    because each front-end is its own app in the demo/ workspace and imports nothing from another.
+    Until 2026-09-02 the two apps had drifted into GRØNT/GULT/RØDT vs GRØNN/GUL/RØD for
     one concept, and the middle sentence («noe usikkert») measured something else than the two
     beside it (design review 2026-09-01, findings 11 and 12). Byte-identical, and each sentence is
     the server's, which is what the persisted feedback snapshot quotes."""
