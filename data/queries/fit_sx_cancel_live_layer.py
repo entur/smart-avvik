@@ -17,8 +17,14 @@ calls are declared cancelled now and the log cannot tell them from the rest.
 FIT 2026-12-01 (2026-10-21..11-30): C = -2.284, D = 0.524; the first two thirds alone replay on the
 last third at log-loss 0.073 against 0.088 served. ~1.1 GB billed (~$0.01).
 
+--layer-since is the start of the 15-min slot in which prd's first rebuild with the layer finished: each
+slot keeps its latest row and is compared by its start. A subject last decided earlier inside that slot
+is mapped back wrongly, which is rare at a 2-3 min cycle.
+
     uv run --with pandas --with db-dtypes --with google-cloud-bigquery \
         python data/queries/fit_sx_cancel_live_layer.py --start 2026-10-21 --end 2026-11-30 --layer-since never
+    # a window reaching past the deploy:
+    #   ... --start 2026-11-16 --end <date> --layer-since <slot start>
 """
 
 import argparse
