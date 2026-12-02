@@ -1800,7 +1800,7 @@
           },
           "bus_for_train": {
             "type": "boolean",
-            "description": "A removed train the operator has set up a replacement bus for; false on every other train."
+            "description": "A cancelled or removed train the operator has set up a replacement bus for (since 2026-11-30 also a train cancelled in the operator's real-time data, not only one taken out of the timetable); false on every other train."
           },
           "trip": {
             "type": [

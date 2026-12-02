@@ -563,6 +563,32 @@ def test_the_spine_says_where_its_removed_trains_call():
     assert js.removed_today() == frozenset(), "a train that runs is not a removed one"
 
 
+def test_a_train_an_extra_journey_runs_is_listed_once_as_the_extra():
+    """R31 242 on 2026-11-25: the dated train cancelled at both ends of the ride, and an extra with its
+    number running them. One circle, the extra's; with the origin NOT replaced (a bus ran there), the
+    dated train is listed too, cancelled."""
+    dated, extra = "DatedServiceJourney:242_JAR-OSL_26-11-25", "DatedServiceJourney:242_ROA-OSL_2026-11-25_ExtraJourney"
+    gone = {"call_cancelled": True, "replaced_by": extra}
+    _install(_train(dated, _oslo(7, 10), board=gone, mid=gone, alight=gone) + _train(extra, _oslo(7, 10)))
+    assert [t.jkey for t in js.status_for(DEFINITION, _oslo(7, 0)).trains] == [extra]
+    _install(_train(dated, _oslo(7, 10), board={"call_cancelled": True}, mid=gone, alight=gone)
+             + _train(extra, _oslo(7, 10))[1:])
+    [train] = js.status_for(DEFINITION, _oslo(7, 0)).trains
+    assert train.jkey == dated and train.cancelled
+
+
+def test_a_cancelled_train_with_a_replacement_bus_says_so():
+    """2026-11-30: «buss for tog» was a removed train's alone. A train ET cancelled carries it when
+    Vy runs a bus under its number (rail_calls_planned_today.sql `bus_trains`), at either end."""
+    bus = {"call_cancelled": True, "bus_for_train": True}
+    _install(_train("j0710", _oslo(7, 10), board=bus, alight=bus) + _train("j0740", _oslo(7, 40), alight=bus)
+             + _train("j0810", _oslo(8, 10), board={"call_cancelled": True}))
+    strip = _strip(_oslo(7, 0))
+    assert (strip["07:10"].cancelled, strip["07:10"].bus_for_train, strip["07:10"].removed_from_plan) == (True, True, False)
+    assert (strip["07:40"].cancelled, strip["07:40"].bus_for_train) == (True, True), "the alighting end"
+    assert (strip["08:10"].cancelled, strip["08:10"].bus_for_train) == (True, False), "no bus, no claim"
+
+
 def test_the_train_set_agrees_with_the_push_matchers_eligibility():
     """The strip restates `impact._trip_cells`' eligibility on the spine's rows (board at the
     from-stop inside the window with boarding open, alight later at the to-stop with alighting
@@ -578,7 +604,7 @@ def test_the_train_set_agrees_with_the_push_matchers_eligibility():
     rng = random.Random(7)
     stops = [MID, TO, "NSR:StopPlace:9"]
     start, end = _oslo(7, 0), _oslo(9, 0)
-    seen = {"listed": 0, "direct_won": 0, "not_admitted": 0}
+    seen = {"listed": 0, "direct_won": 0, "not_admitted": 0, "replaced": 0}
     for _ in range(200):
         rows, scope = [], {}
         for j in range(rng.randint(0, 10)):
@@ -586,6 +612,9 @@ def test_the_train_set_agrees_with_the_push_matchers_eligibility():
             # rail_calls_removed_today, and the relay scores them as certainties under their own
             # situation. Eligibility must not care which table a train came from.
             removed = rng.random() < 0.3
+            # Some dated trains have calls an ET extra journey runs (2026-11-30): a ride is skipped
+            # only when the same extra runs both its ends, which both paths ask `impact.replaced_ride`.
+            extra = f"x{rng.randint(0, 1)}" if not removed and rng.random() < 0.3 else None
             t = _oslo(6, 30) + timedelta(minutes=rng.randint(0, 180))
             calls = [FROM] + [rng.choice(stops) for _ in range(rng.randint(0, 4))]
             rng.shuffle(calls)
@@ -596,6 +625,7 @@ def test_the_train_set_agrees_with_the_push_matchers_eligibility():
                     f"j{j}", order, stop,
                     None if rng.random() < 0.1 else t, None if rng.random() < 0.1 else t - timedelta(minutes=1),
                     boarding_allowed=rng.random() > 0.15, alighting_allowed=rng.random() > 0.15,
+                    replaced_by=extra if extra and rng.random() < 0.8 else None,
                     **({"source": "removed", "call_cancelled": True} if removed else {}),
                 ))
             rows += train_rows
@@ -611,7 +641,8 @@ def test_the_train_set_agrees_with_the_push_matchers_eligibility():
                     scope[part] = [
                         _pred(r.jkey, r.stop_order, r.stop_place, r.aimed_dep, r.aimed_arr, sit=part,
                               boarding_allowed=r.boarding_allowed,
-                              alighting_allowed=r.alighting_allowed, **certainty)
+                              alighting_allowed=r.alighting_allowed, replaced_by=r.replaced_by,
+                              **certainty)
                         for r in part_rows
                     ]
         # The trips with a change (multi-leg U9): the same matcher's other half, `trips.judge`, over a
@@ -648,6 +679,10 @@ def test_the_train_set_agrees_with_the_push_matchers_eligibility():
         strip = {t.jkey for t in status.trains if t.trip is None}
         matcher = {c.jkey for c in impact._trip_cells(scope, FROM, TO, start, end, select="worst")}
         assert strip == matcher, (strip, matcher)
+        unreplaced = {k: [replace(c, replaced_by=None) for c in v] for k, v in scope.items()}
+        seen["replaced"] += len(
+            {c.jkey for c in impact._trip_cells(unreplaced, FROM, TO, start, end, select="worst")} - matcher
+        )
         direct_keys = {(t.operator, t.jkey, t.departure_time) for t in status.trains if t.trip is None}
         strip_trips = {(t.operator, t.jkey, t.departure_time) for t in status.trains if t.trip is not None}
         subjects = {v.key for v in judged if v.admitted}

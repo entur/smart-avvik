@@ -984,8 +984,9 @@ def _transport_errors() -> tuple[type[Exception], ...]:
     google-genai 3 talks httpx2 by default and httpx only when asked (`GOOGLE_GENAI_HTTP_CLIENT`);
     2.x talked httpx. The two packages share no exception classes, so a check naming one of them
     reads the other's timeout as permanent and `_gemini_write` gives up instead of trying the
-    fallback model. The image installs `google-genai>=1.0.0` unpinned, so every image built since
-    3.0.0 (2026-11-06) runs httpx2 -- which is how the check went stale in prd before uv.lock moved.
+    fallback model. Until the image installed from uv.lock (2026-12), it installed
+    `google-genai>=1.0.0` unpinned, so every image built after 3.0.0 (2026-11-06) ran httpx2 -- which
+    is how the check went stale in prd before uv.lock moved.
     """
     errors: list[type[Exception]] = []
     for name in ("httpx2", "httpx"):

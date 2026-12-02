@@ -48,7 +48,10 @@ function stateText(train: TrainStatus): string {
   if (train.removed_from_plan) {
     return train.bus_for_train ? 'tatt ut av rutetabellen, buss for tog' : 'tatt ut av rutetabellen';
   }
-  if (train.cancelled) return train.state === 'confirmed' ? 'innstilt' : 'meldt innstilt';
+  if (train.cancelled) {
+    const text = train.state === 'confirmed' ? 'innstilt' : 'meldt innstilt';
+    return train.bus_for_train ? `${text}, buss for tog` : text;
+  }
   if (train.state === 'unknown') return 'ikke vurdert';
   if (train.state === 'confirmed') {
     if (train.delay_min === null) return 'gikk, forsinkelse ikke registrert';

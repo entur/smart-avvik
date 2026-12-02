@@ -2800,6 +2800,97 @@ def test_sjn_messages_reach_their_trains_and_nothing_else():
     assert "REGEXP_REPLACE(j, r'^[A-Za-z]+:', '')" in aff, "Vy's bridge is unchanged"
 
 
+def test_a_ride_an_extra_journey_runs_is_the_extras_and_not_the_cancelled_trains():
+    """R31 242 on 2026-11-25: ET cancelled the dated train at Tøyen and Oslo S and ran Roa-Oslo S as
+    an extra journey with the same number, which left Tøyen at 07:00. A ride both of whose ends the
+    extra serves is the extra's alone. A ride boarding where no extra runs (Gran, which a bus served)
+    is still the dated train's, and cancelled."""
+    dated, extra = "DatedServiceJourney:242_JAR-OSL_26-11-25", "DatedServiceJourney:242_ROA-OSL_2026-11-25_ExtraJourney"
+    gone = _train(dated, 8, et_declared_cancelled=True, replaced_by=extra)
+    runs = _train(extra, 8, situation_number="KIX:NoSituation:" + extra)
+    assert [c.jkey for c in _cells(_scope(ET=gone, NOSX=runs))] == [extra]
+    assert [c.jkey for c in _cells(_scope(ET=gone, NOSX=runs), to_stop=None)] == [extra], "no destination asked"
+    board, alight = _train(dated, 8, et_declared_cancelled=True)
+    alight.replaced_by = extra
+    [cell] = _cells(_scope(ET=[board, alight], NOSX=runs[1:]))
+    assert cell.jkey == dated and cell.departure.cancelled
+    other = _train(dated, 8, et_declared_cancelled=True, replaced_by=extra)
+    other[1].replaced_by = "DatedServiceJourney:242_HAK-OSL_2026-11-25_ExtraJourney"
+    assert [c.jkey for c in _cells(_scope(ET=other))] == [dated], "two extras: neither runs the whole ride"
+
+
+def test_extra_journeys_are_served_but_stay_out_of_the_line_state_training_never_had():
+    # 2026-11-30. No CI job runs SQL, so the text is held. The planned table takes ET's RAIL extra
+    # journeys (known by estimatedVehicleJourneyCode alone) and marks a dated train's cancelled call
+    # an extra with its number runs; the line and network averages leave the extras out (training's
+    # rail_calls never had them), the train's own earlier stops do not.
+    import re
+    from pathlib import Path
+
+    def code(name):
+        return re.sub(r"--.*$", "", (Path(__file__).parent / name).read_text(), flags=re.MULTILINE)
+
+    planned, calls = code("rail_calls_planned_today.sql"), code("predict_calls.sql")
+    assert "COALESCE(datedVehicleJourneyRef, estimatedVehicleJourneyCode)" in planned.split("calls AS (", 1)[0]
+    assert "PARTITION BY COALESCE(datedVehicleJourneyRef, estimatedVehicleJourneyCode)" in planned
+    assert "UPPER(m) = 'RAIL'" in planned, "replacement buses stay out of the rail models"
+    assert "SELECT r.*, p.replaced_by" in planned
+    for cte, after in (("linepre AS (", "netpre AS ("), ("netpre AS (", "asof AS ("), ("linenow AS (", "own AS (")):
+        assert "NOT r.extra_journey" in calls.split(cte, 1)[1].split(after, 1)[0] or (
+            "AND NOT extra_journey" in calls.split(cte, 1)[1].split(after, 1)[0]), cte
+    assert "extra_journey" not in calls.split("own AS (", 1)[1].split("calls AS (", 1)[0]
+    assert "s.replaced_by\nFROM scored AS s" in calls and "e.replaced_by\nFROM et_only AS e;" in calls
+    assert "NOT IFNULL(p.extra_journey, FALSE)" in code("togvarsel_outcomes_provisional.sql")
+    assert "NOT IFNULL(extra_journey, FALSE)" in code("rail_calls_removed_today.sql").split("restricted AS (", 1)[1]
+    spine = main._JOURNEY_STATUS_SPINE_QUERY
+    assert spine.count("AS replaced_by") == 2, "both halves of the spine's UNION ALL"
+    # `/ready` waits for the spine, and a rolling deploy's new pods read the OLD leader's table: the
+    # column must be read so that a table without it still compiles (run against both, 2026-11-30).
+    assert "JSON_VALUE(TO_JSON_STRING(p), '$.replaced_by')" in spine
+
+
+def test_a_train_vy_runs_a_bus_for_says_so_and_the_bus_is_not_scored_as_a_train():
+    # 2026-11-30. No CI job runs SQL, so the text is held. A cancelled call of a dated train with a
+    # Vy replacement bus under its number that day (a dated `BUS-<nr>_` journey or a bus extra
+    # `...-<nr>-<yyyy-mm-dd>`) is `bus_for_train`, which the ET relay's text and the strip say; the
+    # dated `BUS-` journeys themselves are neither scored nor relayed nor drawn on the strip.
+    import re
+    from pathlib import Path
+
+    def code(name):
+        return re.sub(r"--.*$", "", (Path(__file__).parent / name).read_text(), flags=re.MULTILINE)
+
+    planned, calls = code("rail_calls_planned_today.sql"), code("predict_calls.sql")
+    buses = planned.split("bus_trains AS (", 1)[1].split("resolved AS (", 1)[0]
+    assert "ServiceJourney:BUS-(\\d+)_" in buses and "WHERE bus_extra" in buses
+    assert planned.count("WHERE NOT s.bus_extra") == 2, "a bus extra never becomes a call row"
+    assert "AS bus_for_train" in planned.rsplit("SELECT r.*", 1)[1]
+    no_bus = "NOT REGEXP_CONTAINS(r.jkey, r'ServiceJourney:BUS-')"
+    assert no_bus in calls.split("base AS (", 1)[1].split("nosx_base AS (", 1)[0]
+    assert no_bus in calls.split("nosx_base AS (", 1)[1].split("allbase AS (", 1)[0]
+    assert "NOT REGEXP_CONTAINS(jkey, r'ServiceJourney:BUS-')" in calls.split("et_cancelled AS (", 1)[1]
+    assert "IFNULL(bus_for_train, FALSE) AS bus_for_train, replaced_by" in calls
+    tail = calls.rsplit("FROM scored AS s", 1)[1]
+    assert tail.count("IF(e.bus_for_train,") == 6, "removed and ET-cancelled, in all three languages"
+    spine = main._JOURNEY_STATUS_SPINE_QUERY
+    assert "JSON_VALUE(TO_JSON_STRING(p), '$.bus_for_train')" in spine
+    assert "WHERE NOT REGEXP_CONTAINS(jkey, r'ServiceJourney:BUS-')" in spine
+
+
+def test_last_evenings_messages_outlive_midnight_utc_but_a_resent_one_keeps_todays_onset():
+    # 2026-11-30: Vy announced R31 240/242/270 «Innstilt Jaren–Roa» at 19:39Z on 11-24 and never
+    # re-sent them, so they left the intake at 00:00Z. Replayed as of 11-25 05:00Z: 346 situations
+    # back, 0 lost, 0 changed, «Stengt: Roa–Gjøvik» (re-sent daily) still onset 00:26Z that day.
+    # No CI job runs SQL, so the text is held.
+    import re
+    from pathlib import Path
+
+    intake = re.sub(r"--.*$", "", (Path(__file__).parent / "disruptions_today.sql").read_text(), flags=re.MULTILINE)
+    versions = intake.split("all_versions AS (", 1)[1].split("first_version AS (", 1)[0]
+    assert "BETWEEN DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY) AND CURRENT_DATE()" in versions
+    assert "OVER (PARTITION BY participantRef, situationNumber)" in versions.split("QUALIFY", 1)[1]
+
+
 def _run():
     tests = sorted(
         (name, fn) for name, fn in globals().items() if name.startswith("test_") and callable(fn)

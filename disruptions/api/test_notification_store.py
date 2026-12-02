@@ -3648,12 +3648,10 @@ def test_the_emulator_step_is_wired_in_ci():
     assert "--with google-cloud-firestore" in CI_YML
 
 
-def test_the_dependency_is_declared_in_all_three_places():
-    """The image installs from one file, `uv sync` reads another, and CI's loop names a third."""
-    requirements = (pathlib.Path(__file__).parent / "requirements.txt").read_text()
+def test_the_dependency_is_declared_where_the_image_and_ci_read_it():
+    """The image and `uv sync` install the `api` group from uv.lock; CI's loop names it again."""
     pyproject = (REPO / "pyproject.toml").read_text()
-    assert "google-cloud-firestore" in requirements
-    # Split on a closing bracket at the START of a line: `anthropic[vertex]` carries one mid-line.
+    # Split on a closing bracket at the START of a line: a comment may carry one mid-line.
     api_group = pyproject.split("api = [", 1)[1].split("\n]", 1)[0]
     assert "google-cloud-firestore" in api_group
     assert CI_YML.count("--with google-cloud-firestore") >= 1

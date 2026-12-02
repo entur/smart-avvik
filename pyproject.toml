@@ -4,12 +4,18 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
+# No dependency here or in a group is declared with extras (`pkg[extra]`). Dependabot's uv updater
+# cannot read the locked version of one ("No update possible for fastapi[standard] " in its log), so
+# it silently never bumps it: fastapi, uvicorn, google-cloud-bigquery and anthropic sat frozen in
+# uv.lock for four months that way (2026). List the extra's members you actually use instead.
 dependencies = [
     "anywidget>=0.11.0",
     "db-dtypes>=1.7.1",
-    "fastapi[standard]>=0.140.2",
     "google-cloud-bigquery-storage>=2.39.0",
-    "google-cloud-bigquery[pandas]>=3.42.2",
+    # google-cloud-bigquery's [pandas] extra, minus pandas-gbq, which nothing imports.
+    "google-cloud-bigquery>=3.47.0",
+    "pandas>=3.1.1",
+    "pyarrow>=26.0.1",
     "jupyterlab>=4.6.4",
     "marimo>=0.23.15",
     "matplotlib>=3.11.1",
@@ -19,32 +25,39 @@ dependencies = [
     "seaborn>=0.13.2",
 ]
 
-[project.optional-dependencies]
-simulator = [
-    "fastapi[standard]>=0.140.2",
-    "uvicorn[standard]>=0.51.0",
-    "pydantic-settings>=2.14.2",
-]
-
 [dependency-groups]
 dev = [
     "google-cloud-bigquery-datatransfer>=3.24.0",
     "google-cloud-logging>=3.17.0",
+    # fastapi.testclient, which the API suites use, needs it.
+    "httpx>=0.29.0",
     "mypy>=2.3.0",
     "ruff>=0.16.0",
 ]
-# The /disruptions API's runtime deps that are not already in [project.dependencies]. What ships in
-# the image is installed from disruptions/api/requirements.txt -- this group is not it. They are
-# listed again here so a plain `uv sync` yields an environment that can import and run the API and
-# its test suites, in an IDE as much as on the command line. Only `py_vapid` and `cryptography` are
-# imported at module level (varsel.py, test_varsel_api.py) and both arrive with pywebpush; the rest
-# are imported lazily inside functions, so they are here for the IDE and for exercising those paths.
-# No tzdata: that entry in requirements.txt exists because python:*-slim ships without an IANA
-# database, which a dev machine has. Keep the versions in step with requirements.txt.
+# The /disruptions API's complete runtime deps: the Dockerfile installs exactly this group, at the
+# versions in uv.lock (`uv sync --locked --only-group api`). Many entries are imported lazily inside
+# functions, so one missing from this group passes the tests, starts the pod, and fails at first
+# use. A plain `uv sync` includes this group too, so the local environment can run the API and its
+# test suites.
 api = [
+    "fastapi>=0.165.0",
+    # uvicorn's [standard] extra, minus what the API does not use (websockets, watchfiles for
+    # --reload, python-dotenv for --env-file, pyyaml for YAML log config). uvicorn's `auto` loop and
+    # http settings pick uvloop and httptools up when installed, so dropping them would change the
+    # event loop and HTTP parser without an error.
+    "uvicorn>=0.55.0",
+    "uvloop>=0.23.0; sys_platform != 'win32'",
+    "httptools>=0.9.0",
+    "google-cloud-bigquery>=3.47.0",
+    # zoneinfo needs an IANA tz database for Europe/Oslo; the python:3.13-slim image ships none.
+    "tzdata>=2026.6",
     "pywebpush>=2.3.0",
     "google-cloud-storage>=3.13.0",
-    "anthropic[vertex]>=0.69.0",
+    # anthropic's [vertex] extra is google-auth[requests]; the API also imports both directly
+    # (tracing_setup.py, sso.py).
+    "anthropic>=2.14.0",
+    "google-auth>=2.63.1",
+    "requests>=2.34.2",
     "google-genai>=1.0.0",
     "google-cloud-firestore>=2.30.0",
     "pyjwt>=2.10.0",

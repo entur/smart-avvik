@@ -89,15 +89,26 @@ _CALL_PREDICTIONS_QUERY = "SELECT * FROM `disruptions.call_predictions_today`"
 #
 # `stop_name` is back on the TERMINUS call only, as `destination`: every notification names a train
 # «RE10 Hamar», and a NULL on every other row keeps the transfer the dropped column saved.
+#
+# `replaced_by` and `bus_for_train` (2026-11-30) are read off the row's JSON, not named, so the
+# query compiles against a table built before the columns: `/ready` waits for this load, and in a
+# rolling deploy a new pod reads the table the OLD leader built -- naming them there would keep every
+# new pod unready and the rollout stalled behind a leader that never builds them. Absent reads as
+# NULL / FALSE. Vy's replacement buses filed under train lines (`DatedServiceJourney:BUS-244_...`)
+# are not trains, and nothing scores them (predict_calls.sql), so the strip does not list them.
+# ponytail: name the columns plainly once every environment has rebuilt the table on this release.
 _JOURNEY_STATUS_SPINE_QUERY = (
     "SELECT jkey, lineRef, stop_place, stop_order, aimed_dep, aimed_arr, dep_delay_min,"
-    " call_cancelled, call_source, boarding_allowed, alighting_allowed, FALSE AS bus_for_train,"
-    " IF(aimed_dep IS NULL, stop_name, NULL) AS destination"
-    " FROM `disruptions.rail_calls_planned_today`"
+    " call_cancelled, call_source, boarding_allowed, alighting_allowed,"
+    " IFNULL(SAFE_CAST(JSON_VALUE(TO_JSON_STRING(p), '$.bus_for_train') AS BOOL), FALSE) AS bus_for_train,"
+    " IF(aimed_dep IS NULL, stop_name, NULL) AS destination,"
+    " JSON_VALUE(TO_JSON_STRING(p), '$.replaced_by') AS replaced_by"
+    " FROM `disruptions.rail_calls_planned_today` AS p"
+    " WHERE NOT REGEXP_CONTAINS(jkey, r'ServiceJourney:BUS-')"
     " UNION ALL"
     " SELECT jkey, lineRef, stop_place, stop_order, aimed_dep, aimed_arr, dep_delay_min,"
     " call_cancelled, call_source, boarding_allowed, alighting_allowed, bus_for_train,"
-    " IF(aimed_dep IS NULL, stop_name, NULL) AS destination"
+    " IF(aimed_dep IS NULL, stop_name, NULL) AS destination, CAST(NULL AS STRING) AS replaced_by"
     " FROM `disruptions.rail_calls_removed_today`"
 )
 # ... and its actuals half: today's recorded Vy calls, after each 15-min actuals rebuild. Every row
@@ -473,6 +484,7 @@ def _planned_call(r, *, call_source: str | None = None) -> journey_status.Planne
         alighting_allowed=getattr(r, "alighting_allowed", None) is not False,
         bus_for_train=bool(getattr(r, "bus_for_train", False)),
         destination=getattr(r, "destination", None),
+        replaced_by=getattr(r, "replaced_by", None),
     )
 
 
@@ -601,6 +613,9 @@ def _call_pred_from_row(r, operator: str) -> impact_engine.CallPred:
         # and a missing column is a missing point, never a zero.
         p_arr_ge5=getattr(r, "p_arr_ge5", None),
         p_dep_ge5=getattr(r, "p_dep_ge5", None),
+        # Same getattr rule: a table built before 2026-11-30, and the bus table, have no extra
+        # journeys, so nothing is replaced (`impact.replaced_ride`).
+        replaced_by=getattr(r, "replaced_by", None),
     )
 
 

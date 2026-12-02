@@ -185,6 +185,38 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   call ET recorded as served, and a ride that boards before A and alights after B (neither end is
   covered; ET's interior cancellations have the same gap). The table's own `et_declared_cancelled`
   stays ET's alone. No kill switch: rollback is a revert.
+  **A train an ET extra journey runs is not «innstilt»** (2026-11-30). Vy sometimes cancels a dated
+  train almost end to end in ET and runs the part that still goes as an EXTRA journey with the same
+  train number and aimed times, known only by its `estimatedVehicleJourneyCode` (R31 242 on
+  2026-11-25: cancelled at 16 of 17 calls, Roa–Oslo S run as `242_ROA-OSL_2026-11-25_ExtraJourney`,
+  which left Tøyen at 07:00). `rail_calls_planned_today.sql` kept dated refs only, so the train that
+  ran did not exist for us and every Tøyen → Oslo S traveller was told «innstilt»; 290 trains on 43
+  days, 1 Sep - 29 Nov 2026. The planned table now carries RAIL extras (`extra_journey`; the ~200
+  replacement-bus extras a day stay out) and marks a dated train's cancelled call that an extra with
+  its number serves at the same stop within 2 min (`replaced_by`). ET's cancellation is left as it
+  is, because the line and network state features average `call_cancelled` and training never had
+  the extras (`predict_calls.sql` leaves them out of `linepre`/`netpre`/`linenow` and keeps them in
+  `own`). The rule is per RIDE, in one place, `impact.replaced_ride`, which `_trip_cells` and
+  `journey_status._trains` both ask: a ride is skipped for the dated train only when ONE extra runs
+  both its ends, and the extra answers it as a no-SX train of its own. Boarding where a bus ran
+  (Gran) for Oslo S is still the dated train's, and cancelled. Replayed on prd's inputs as of
+  2026-11-25 05:00Z with the SX intake held fixed: every existing prediction row identical, 39 new
+  extra rows scored 0.03–0.05 at Tøyen. `/ready` waits for the spine load, so the spine query reads
+  the new columns off the row's JSON (`TO_JSON_STRING(p)`): a rolling deploy's new pods read the
+  table the OLD leader built, and naming a column it lacks would keep them unready behind a leader
+  that never builds it.
+  **«Buss for tog» is no longer a removed train's alone** (2026-11-30). `rail_calls_planned_today`
+  sets `bus_for_train` on a cancelled call of a dated Vy train when a Vy replacement bus runs under
+  its number that day -- a dated `DatedServiceJourney:BUS-<nr>_..._yy-mm-dd` or a bus extra
+  `ServiceJourney:<uuid>-<nr>-<yyyy-mm-dd>-n` -- the same number match `rail_calls_removed_today`
+  uses. The ET relay's description then ends «Vy har satt opp buss for tog.», and the strip's
+  `bus_for_train` (`TrainStatus`, the public journey-status contract) holds for a cancelled train
+  too, which `/varsel` reads «innstilt, buss for tog». A number match, so a bus covering part of the
+  cancelled stretch flags all of it. Vy's dated `BUS-` journeys stay in the planned table (and in
+  `observed`, as in training) but are no longer scored, relayed or drawn on the strip: the rail heads
+  scored 38 of them on 2026-11-25, two calls at 0.95. Replayed as of 2026-11-25 05:00Z: 411 of 527
+  cancelled train calls on 53 trains flagged, 50 of 51 numbers with a Vy bus in that day's ET
+  (whose buses never record actual times), every other prediction row unchanged.
   **A cancellation ET has declared needs no SX message** (2026-08-19): `predict_calls.sql` and
   `predict_calls_bus.sql` now UNION in one row per declared-cancelled call that **no situation
   named**, consulting no model — `impact._cancelled_prediction` was going to replace every score

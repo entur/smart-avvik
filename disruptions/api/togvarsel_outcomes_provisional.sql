@@ -84,6 +84,9 @@ w AS (
       ON p.stop_place = s.stop_place
     WHERE COALESCE(p.aimed_dep, p.aimed_arr) IS NOT NULL
       AND p.lineRef LIKE 'VYG:%'
+      -- The settled label leaves ET's extra journeys out (togvarsel_outcomes_settled.sql), and the
+      -- planned table carries them since 2026-11-30; the provisional figure must count what it counts.
+      AND NOT IFNULL(p.extra_journey, FALSE)
   )
   WHERE DATE(aimed_local) = @day
 ),
@@ -159,7 +162,7 @@ et_trips AS (
     REGEXP_REPLACE(lineRef, r'^VYG:Line:', '') AS line,
     REGEXP_EXTRACT(jkey, r'DatedServiceJourney:(\d+)[-_]') AS trainno
   FROM `disruptions.rail_calls_planned_today`
-  WHERE call_date = @day AND lineRef LIKE 'VYG:%'
+  WHERE call_date = @day AND lineRef LIKE 'VYG:%' AND NOT IFNULL(extra_journey, FALSE)
 ),
 miss_calls AS (
   SELECT g.h

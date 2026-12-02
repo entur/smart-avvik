@@ -54,7 +54,19 @@
 CREATE OR REPLACE TABLE `disruptions.rail_calls_planned_today` AS
 WITH last_snap AS (
   SELECT
-    REGEXP_REPLACE(datedVehicleJourneyRef, r'^[A-Za-z]+:', '') AS jkey,
+    -- An EXTRA journey is known by its estimatedVehicleJourneyCode alone (2026-11-30): Vy's rail
+    -- extras are `VYG:DatedServiceJourney:242_ROA-OSL_2026-11-25_ExtraJourney`, datedVehicleJourneyRef
+    -- NULL, and in Oct-Nov 2026 every Vy/SJN rail journey was either that (298) or a dated one that
+    -- is never an extra (60 316). Vy runs the uncancelled part of a train that way: on 2026-11-25
+    -- it cancelled R31 242 Jaren-Oslo S at 16 of 17 calls and ran Roa-Oslo S as the extra above,
+    -- same train number, same aimed times, and this table -- keeping dated refs only -- told every
+    -- Tøyen -> Oslo S traveller «innstilt» about a train that left Tøyen at 07:00. See `replaced`.
+    REGEXP_REPLACE(COALESCE(datedVehicleJourneyRef, estimatedVehicleJourneyCode), r'^[A-Za-z]+:', '') AS jkey,
+    datedVehicleJourneyRef IS NULL AS extra_journey,
+    -- A replacement BUS sent as an extra journey: read only for its train number (`bus_trains`),
+    -- never a row of this table, which the rail models score.
+    datedVehicleJourneyRef IS NULL
+      AND NOT EXISTS (SELECT 1 FROM UNNEST(vehicleModes) AS m WHERE UPPER(m) = 'RAIL') AS bus_extra,
     lineRef,
     cancellation AS journey_cancelled,
     recordedCalls,
@@ -75,9 +87,14 @@ WITH last_snap AS (
   WHERE (DATE(_PARTITIONTIME) BETWEEN DATE_SUB(CURRENT_DATE(), INTERVAL 1 DAY) AND CURRENT_DATE()
          OR _PARTITIONTIME IS NULL)
     AND (lineRef LIKE 'VYG:%' OR lineRef LIKE 'SJN:%')
-    AND datedVehicleJourneyRef IS NOT NULL
+    -- Every extra, but only the RAIL ones become calls (`calls` below): the ~200 extras a day Vy and
+    -- SJN file under train lines are replacement BUSES (`VYG:ServiceJourney:<uuid>-242-2026-11-25-0`,
+    -- vehicleModes ["BUS"]), which the rail models must not score.
+    AND (datedVehicleJourneyRef IS NOT NULL
+         OR (IFNULL(extraJourney, FALSE) AND estimatedVehicleJourneyCode IS NOT NULL))
   QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY datedVehicleJourneyRef ORDER BY SAFE.TIMESTAMP(recordedAtTime) DESC) = 1
+    PARTITION BY COALESCE(datedVehicleJourneyRef, estimatedVehicleJourneyCode)
+    ORDER BY SAFE.TIMESTAMP(recordedAtTime) DESC) = 1
 ),
 calls AS (
   -- recorded (operated / past) stops -- planned times + the REALIZED departure delay, which the
@@ -92,8 +109,10 @@ calls AS (
     SAFE.TIMESTAMP(rc.aimedDepartureTime) AS aimed_dep,
     SAFE.TIMESTAMP(rc.aimedArrivalTime)   AS aimed_arr,
     TIMESTAMP_DIFF(SAFE.TIMESTAMP(rc.actualDepartureTime),
-                   SAFE.TIMESTAMP(rc.aimedDepartureTime), MINUTE) AS dep_delay_min
+                   SAFE.TIMESTAMP(rc.aimedDepartureTime), MINUTE) AS dep_delay_min,
+    s.extra_journey
   FROM last_snap AS s, UNNEST(s.recordedCalls) AS rc
+  WHERE NOT s.bus_extra
   UNION ALL
   -- estimated (upcoming / future) stops -- ALL of them (the forward schedule), planned times
   SELECT
@@ -103,8 +122,31 @@ calls AS (
     (IFNULL(ec.arrivalBoardingActivity,   'ALIGHTING') NOT IN ('NO_ALIGHTING', 'PASS_THRU')),
     SAFE.TIMESTAMP(ec.aimedDepartureTime),
     SAFE.TIMESTAMP(ec.aimedArrivalTime),
-    CAST(NULL AS INT64)
+    CAST(NULL AS INT64),
+    s.extra_journey
   FROM last_snap AS s, UNNEST(s.estimatedCalls) AS ec
+  WHERE NOT s.bus_extra
+),
+-- ---- TRAINS VY HAS SET UP A REPLACEMENT BUS FOR (2026-11-30) ---------------------------------
+-- (train number, service date) of every Vy replacement bus in the feed, which Vy files under the
+-- number of the train it stands in for: a dated `DatedServiceJourney:BUS-244_JAR-OS_<hash>_26-11-25`
+-- (a call row of this table, which predict_calls.sql does not score) or a bus extra
+-- `ServiceJourney:<uuid>-242-2026-11-25-0` (no row at all). rail_calls_removed_today.sql matches
+-- the same way for a train taken out of the plan (66 of 66 on the 2026-09-01 Gjøvikbanen closure).
+-- ponytail: a NUMBER match, so a bus covering part of a train's cancelled stretch flags all of it;
+-- match the bus's stop names if «buss for tog» on a stop the bus skips turns out to matter.
+bus_trains AS (
+  SELECT DISTINCT
+    REGEXP_EXTRACT(jkey, r'ServiceJourney:BUS-(\d+)_') AS trainno,
+    SAFE.PARSE_DATE('%y-%m-%d', REGEXP_EXTRACT(jkey, r'_(\d{2}-\d{2}-\d{2})$')) AS service_date
+  FROM last_snap
+  WHERE NOT extra_journey AND REGEXP_CONTAINS(jkey, r'ServiceJourney:BUS-\d+_')
+  UNION DISTINCT
+  SELECT DISTINCT
+    REGEXP_EXTRACT(jkey, r'-(\d+)-\d{4}-\d{2}-\d{2}(?:-\d+)?(?:#\d+)?$'),
+    SAFE.PARSE_DATE('%Y-%m-%d', REGEXP_EXTRACT(jkey, r'-(\d{4}-\d{2}-\d{2})(?:-\d+)?(?:#\d+)?$'))
+  FROM last_snap
+  WHERE bus_extra AND lineRef LIKE 'VYG:%'
 ),
 -- Yesterday's partition also holds yesterday's finished journeys. Keep a journey only if one of
 -- its calls is aimed today or later (Oslo) -- which is what the today-only partition delivered in
@@ -133,7 +175,8 @@ gtfs_names AS (
                            AND DATE_ADD(CURRENT_DATE(), INTERVAL 2 DAY)
     AND parent_station IS NOT NULL
   GROUP BY parent_station
-)
+),
+resolved AS (
 SELECT
   d.jkey, d.lineRef, d.quay,
   q.stopPlaceRef            AS stop_place,
@@ -144,9 +187,43 @@ SELECT
   -- When this state was read. The predict files measure "the last hour" and the ask horizon from
   -- it rather than from CURRENT_TIMESTAMP(), because this table is rebuilt on a TTL and is up to
   -- that old when they run (see `asof` in predict_calls.sql).
-  CURRENT_TIMESTAMP() AS built_at
+  CURRENT_TIMESTAMP() AS built_at,
+  d.extra_journey
 FROM dedup AS d
 LEFT JOIN `ent-data-sharing-ext-prd.national_stop_registry.quays_last_version` AS q
   ON d.quay = q.id
 LEFT JOIN gtfs_names AS n
-  ON q.stopPlaceRef = n.stop_place;
+  ON q.stopPlaceRef = n.stop_place
+),
+-- ---- CALLS AN EXTRA JOURNEY REPLACED (2026-11-30) -------------------------------------------
+-- A cancelled call of a dated train that an uncancelled extra journey with the SAME TRAIN NUMBER
+-- serves at the same stop place within 2 min: the train runs, under another id. Vy did this to 290
+-- trains on 43 days, 1 Sep - 29 Nov 2026 (2 387 departure calls; the extra recorded running at
+-- 1 826). ET's cancellation stays as it is, because the line and network state features in
+-- predict_calls.sql average `call_cancelled` and training's rail_calls counted these calls
+-- cancelled (it never had the extras). What changes is a RIDE: `impact._trip_cells` and
+-- `journey_status._trains` skip this train for a ride whose boarding and alighting calls are both
+-- replaced by one extra, which then answers it. A ride with one end replaced and the other not --
+-- boarding at Gran, inside the bus stretch, for Oslo S -- is still cancelled, and still says so.
+-- Train number: Vy's `DatedServiceJourney:<nr>_...` on both sides; any other ref gives NULL and
+-- matches nothing.
+replaced AS (
+  SELECT o.jkey, o.stop_order, MIN(x.jkey) AS replaced_by
+  FROM resolved AS o
+  JOIN (SELECT * FROM resolved WHERE extra_journey) AS x
+    ON REGEXP_EXTRACT(x.jkey, r'^DatedServiceJourney:(\d+)_') = REGEXP_EXTRACT(o.jkey, r'^DatedServiceJourney:(\d+)_')
+   AND x.stop_place = o.stop_place
+   AND ABS(TIMESTAMP_DIFF(COALESCE(x.aimed_dep, x.aimed_arr), COALESCE(o.aimed_dep, o.aimed_arr), MINUTE)) <= 2
+   AND NOT IFNULL(x.call_cancelled, FALSE)
+  WHERE NOT o.extra_journey AND IFNULL(o.call_cancelled, FALSE)
+  GROUP BY o.jkey, o.stop_order
+)
+SELECT r.*, p.replaced_by,
+  -- A cancelled call of a dated Vy train with a replacement bus under its number that day. Read by
+  -- the ET relay's text («Vy har satt opp buss for tog») and the «I dag» strip.
+  (IFNULL(r.call_cancelled, FALSE) AND NOT r.extra_journey AND b.trainno IS NOT NULL) AS bus_for_train
+FROM resolved AS r
+LEFT JOIN replaced AS p USING (jkey, stop_order)
+LEFT JOIN bus_trains AS b
+  ON b.trainno = REGEXP_EXTRACT(r.jkey, r'^DatedServiceJourney:(\d+)_')
+ AND b.service_date = SAFE.PARSE_DATE('%y-%m-%d', REGEXP_EXTRACT(r.jkey, r'_(\d{2}-\d{2}-\d{2})$'));

@@ -1,7 +1,8 @@
 # Build context for the root Dockerfile is the whole repo, so keep it lean.
 # Docker's .dockerignore is NOT gitignore syntax: use **/ to match nested paths.
 #
-# Kept (needed by the build): disruptions/api (API + *.sql + committed eval_static/), Dockerfile.
+# Kept (needed by the build): disruptions/api (API + *.sql + committed eval_static/), pyproject.toml
+# and uv.lock (the Python deps: the `api` group), Dockerfile.
 
 .git
 
