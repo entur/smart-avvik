@@ -2800,6 +2800,29 @@ def test_sjn_messages_reach_their_trains_and_nothing_else():
     assert "REGEXP_REPLACE(j, r'^[A-Za-z]+:', '')" in aff, "Vy's bridge is unchanged"
 
 
+def test_the_live_cancel_layer_reaches_vy_situation_rows_outside_ta_neste_tog_only():
+    # 2026-12-01: served flagged p_cancel said 0.71 where 0 % were cancelled, on every message but
+    # «Ta neste tog». The layer is folded into the Platt pair, so p_cancel and both p_impact columns
+    # move together; a live row exists only for the flagged layers; and the join picks it for Vy
+    # situation rows outside «Ta neste/andre tog» and nowhere else. No CI job runs SQL, so the text
+    # is held. The pattern is the one data/queries/fit_sx_cancel_live_layer.py reads C and D back
+    # with to undo the layer on post-deploy log rows, so a reworded line fails here first.
+    import re
+    from pathlib import Path
+
+    sql = re.sub(r"--.*$", "", (Path(__file__).parent / "predict_calls.sql").read_text(), flags=re.MULTILINE)
+    wch = sql.split("wch AS (", 1)[1].split("),", 1)[0]
+    assert "SELECT lead_bucket, b, a, has_situation, FALSE AS live FROM wch_platt" in wch
+    m = re.search(r"SELECT lead_bucket, (-?\d+\.\d+) \+ (\d+\.\d+) \* b, (\d+\.\d+) \* a", wch)
+    assert m and m.group(2) == m.group(3), "the intercept and slope must carry the same D"
+    assert re.search(r"has_situation, TRUE FROM wch_platt\s+WHERE has_situation\s*$", wch)
+    join = sql.split("JOIN wch ON", 1)[1].split("JOIN wdh", 1)[0]
+    assert "wch.live = IFNULL(s.has_situation AND STARTS_WITH(s.lineRef, 'VYG:')" in join
+    assert "AND NOT REGEXP_CONTAINS(IFNULL(sd.served_summary, ''), r'^Ta (neste|andre) tog')," in join
+    assert re.search(r"FALSE\)\s*$", join), "a NULL lineRef must take the plain layer, not drop the row"
+    assert sql.count("JOIN wch ON") == 1 and "wch_platt." not in sql, "nothing reads the layer around the join"
+
+
 def test_a_ride_an_extra_journey_runs_is_the_extras_and_not_the_cancelled_trains():
     """R31 242 on 2026-11-25: ET cancelled the dated train at Tøyen and Oslo S and ran Roa-Oslo S as
     an extra journey with the same number, which left Tøyen at 07:00. A ride both of whose ends the

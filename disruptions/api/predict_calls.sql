@@ -48,7 +48,9 @@
 -- rows carry a flat 1.0 rather than a model output. In an evaluation query they would be
 -- free correct answers nobody predicted -- the same reason /historikk segments them out of
 -- model skill. `sx_cancelled` (Vy's «Innstilt A–B» read as a declaration, 2026-11-16) is outside
--- the sync for the same reason.
+-- the sync for the same reason, and so is the live layer on the flagged p_cancel (`wch`,
+-- 2026-12-01): it corrects what is SERVED, fit on served outcomes, and an evaluation copy that
+-- carried it would correct the training-pipeline scores it was never fit on.
 CREATE OR REPLACE TABLE `disruptions.call_predictions_today` AS
 WITH
 cat AS (
@@ -453,7 +455,7 @@ wd40 AS (
 -- layer is the shared-layer mistake the calibration files exist to prevent, and it would land here
 -- as under-firing alerts rather than as an error. The join below carries has_situation for that
 -- reason; drop it and the query still runs and still returns a number for every row.
-wch AS (
+wch_platt AS (
   SELECT lead_bucket, b, a, TRUE AS has_situation FROM (
   SELECT '30' AS lead_bucket, b, a FROM w
   UNION ALL
@@ -480,6 +482,33 @@ wch AS (
   UNION ALL
   SELECT lead_bucket, b, a, FALSE
   FROM `disruptions.nosx_platt_weights` WHERE head = 'cancel'
+),
+-- LIVE LAYER on the flagged p_cancel (2026-12-01): p' = sigmoid(C + D * logit(p)), folded into the
+-- Platt pair as (C + D*b, D*a) because sigmoid(C + D*(b + a*z)) = sigmoid((C + D*b) + D*a*z). The
+-- final join takes a `live` row only for a Vy situation row whose served summary is not «Ta neste/
+-- andre tog»: every alert-gate input built from wch (p_cancel and both p_impact columns) moves
+-- together, and nothing else does. Why: these layers are fine on training_calls, yet served live
+-- they say far more than happens. Measured on prd's decision log 2026-10-21..11-30 (Vy SX calls not
+-- declared cancelled, labelled): served 0.57 -> 7 % cancelled, 0.71 -> 0 %, 0.84 -> 18 % (8 calls).
+-- Per alerted train, cancellation-led alerts from «Buss i tillegg til tog», «Stopper ekstra på…»,
+-- «Ny kjørerute…», an «Innstilt» call outside its stretch and the rest were cancelled 1 of 58 times;
+-- «Ta neste tog» 13 of 38, 22 of 38 cancelled or >= 10 min late (10-21..11-15 alone: 1 of 38 against
+-- 10 of 27). So «Ta neste tog» is left alone, although it is overconfident too (0.71 -> 19 %, 0.90 ->
+-- 60 % over 7 calls): a layer of its own would put nearly all of its alerts under the gate. Before
+-- PR 414 «Innstilt A–B» trains were calibrated; their in-stretch calls are declared now, so they are
+-- not in the fit (1 of 54 such pairs in dev's 2026-12-01 snapshot had no declared call).
+-- C and D were fit through 2026-11-30, weighted per situation x call (fit 10-21..11-15 alone: -2.245,
+-- 0.540). That earlier fit replayed on 11-16..11-30: 19 fewer alerted trains, 15 of which ran, 2
+-- late >= 10 min, 0 cancelled, 2 unlabelled. Served 0.65 -> 0.12, 0.9 -> 0.24, 0.95 -> 0.32. SJ Norge
+-- is outside (18 live rows, its 0.75 cut tuned on the uncorrected value).
+-- THESE ARE SNAPSHOT CONSTANTS. A cancel_platt* refit or a retrain of cancel_clf stales them
+-- silently; refit with data/queries/fit_sx_cancel_live_layer.py, which also undoes this layer on
+-- rows the decision log recorded after it went live (the log stores the corrected p).
+wch AS (
+  SELECT lead_bucket, b, a, has_situation, FALSE AS live FROM wch_platt
+  UNION ALL
+  SELECT lead_bucket, -2.284 + 0.524 * b, 0.524 * a, has_situation, TRUE FROM wch_platt
+  WHERE has_situation
 ),
 wdh AS (
   SELECT lead_bucket, b, a, TRUE AS has_situation FROM (
@@ -1040,6 +1069,9 @@ LEFT JOIN (
 -- DISTINCT per (jkey, stop_order), so this cannot fan out a call either.
 LEFT JOIN sx_cancelled AS sxc ON sxc.jkey = s.jkey AND sxc.stop_order = s.stop_order
 JOIN wch ON wch.lead_bucket  = s.lead_bucket AND wch.has_situation = s.has_situation
+ AND wch.live = IFNULL(s.has_situation AND STARTS_WITH(s.lineRef, 'VYG:')
+                        AND NOT REGEXP_CONTAINS(IFNULL(sd.served_summary, ''), r'^Ta (neste|andre) tog'),
+                        FALSE)
 JOIN wdh  ON wdh.lead_bucket  = s.lead_bucket AND wdh.has_situation = s.has_situation
 JOIN w10h ON w10h.lead_bucket = s.lead_bucket AND w10h.has_situation = s.has_situation
 LEFT JOIN bounds AS bd ON bd.side = 'dep'
