@@ -179,7 +179,7 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   **Adding a page or an API path**: a new API prefix needs nothing outside this repository (the
   ingress sends `/` to the API) unless it starts with a page prefix (`/varsel...`), which must then
   be listed beside the six `*-api` entries, since Traefik's Prefix match is character-wise. A new
-  page needs its directory in `demo/package.json`'s `workspaces`, its build and manifest `COPY` in
+  page needs its directory in `demo/pnpm-workspace.yaml`'s `packages`, its build and manifest `COPY` in
   `demo/Dockerfile`'s node stage and its `dist` `COPY`, its prefix and its `-api`
   sibling in both environments' ingress lists and in `routing_render.sh` there, and, if gated, its
   prefix in `sso.PROTECTED_PREFIXES` and `sso-true.conf`; `test_web_image.py` and
