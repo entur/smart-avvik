@@ -37,28 +37,44 @@ SIRI-SX, SIRI-ET, GTFS, stop registry (BigQuery, other teams' projects)
   [`RETRAIN.md`](RETRAIN.md).
 - **Firestore holds state**: registrations, the lease, webhook subscriptions, translations.
 
-Public surfaces: `/varsel` (Smarte reisevarsler), `/togmelding` (Rushvarsel),
-`/notification-api/v1` (webhooks), the journey-alerts and journey-status reads. Internal, behind
-Entur SSO: `/demo`, `/historikk`, `/meldinger`, `/rushhistorikk`. `/eval` serves committed notebook
-snapshots.
+Public surfaces: `/varsel` (Smarte reisevarsler) and `/rushvarsel` (Rushvarsel; `/togmelding`
+redirects there). Internal, behind Entur SSO: `/demo`, `/historikk`, `/meldinger`,
+`/rushhistorikk`. `/eval` serves committed notebook snapshots.
+
+The notification API (`/notification-api/v1`: webhook subscriptions, the journey-alerts and
+journey-status reads) is reached only through Entur's API gateway, the Apigee proxy
+`smart-avvik-notifications-v1`. The app host answers `404` on it since 2026-12-01. Clients and base
+URLs: [`../integrations/notification-api.md`](../integrations/notification-api.md).
 
 ## Environments
 
 | | dev | prd |
 |---|---|---|
-| Host | `smart-avvik.dev.entur.io` | `smart-avvik.entur.io` |
+| Host (pages and their APIs) | `smart-avvik.dev.entur.io` | `smart-avvik.entur.io` |
+| Notification API (gateway) | `api.dev.entur.io/smart-avvik/notifications/v1` | `api.entur.io/smart-avvik/notifications/v1` |
+| Gateway target (`trafficType: api`, 403 from outside) | `smart-avvik-api.dev.entur.io` | `smart-avvik-api.entur.io` |
 | GCP project | `ent-smartavvik-dev` | `ent-smartavvik-prd` |
 | Cluster project (logs, kubectl) | `ent-kub-dev` | `ent-kub-prd` |
 | kube context | `gke_ent-kub-dev_europe-west1_kub-ent-dev-001` | `gke_ent-kub-prd_europe-west1_kub-ent-prd-001` |
-| Pods | 1-3, rolling | 2-3, rolling |
+| API pods | 1-3, rolling | 2-3, rolling |
+| Web pods | 1 | 2-4, rolling |
 | Deploys | on every push to `main` | after approval |
 
 There is no tst: kix-avvik never deployed one either. The project `ent-smartavvik-tst` exists,
 unused.
 
-Namespace is `smart-avvik` everywhere. Two Helm releases share the chart and image: `smart-avvik`
-(API and poller) and `smart-avvik-worker` (webhook delivery, one replica). The chart and the values
-per environment are in deployment-config's `helm/smart-avvik/`. Feature flags are the
+Namespace is `smart-avvik` everywhere, with three Helm releases:
+
+| Release | Chart and image | Runs |
+|---|---|---|
+| `smart-avvik` | `helm/smart-avvik`, `smart-avvik` | the API and the poller; owns the public ingress |
+| `smart-avvik-worker` | `helm/smart-avvik`, `smart-avvik` | webhook delivery, one replica, no ingress |
+| `smart-avvik-web` | `helm/smart-avvik-web`, `smart-avvik-web` | nginx serving the six front-ends; owns the gateway's internal ingress |
+
+The public ingress sends the page prefixes (`/varsel`, `/historikk`, `/rushvarsel`,
+`/rushhistorikk`, `/meldinger`, `/demo`) and `/notification-api` to `smart-avvik-web`, which serves
+the pages and answers `404` for the API. Everything else, the `*-api` prefixes and `/auth` included,
+goes to `smart-avvik`. Charts and values are in deployment-config's `helm/`. Feature flags are the
 `configmap.data` keys in `helm/smart-avvik/env/values-kub-ent-<env>.yaml` there.
 
 ## Where to look
@@ -103,13 +119,15 @@ per environment are in deployment-config's `helm/smart-avvik/`. Feature flags ar
 
 A push to `main` here starts the chain:
 
-1. `build.yml` runs `ci.yml`: lint, the test suites, the image build and the scan. The image stays
-   as the run's `smart-avvik` artifact.
-2. If CI passed and the repository variable `DEPLOY_ON_MAIN` is `true`, its `trigger-deploy` job
-   dispatches deployment-config's `cd.yml` with the run id.
-3. `cd.yml` takes the image over with `entur/ror-gha-workflows`' `handover-image.yml` (check the run,
-   scan, push to the registry as `smart-avvik:main.<date>-SHA<commit>`), runs its `checks.yml`
-   against that commit, deploys the API and the worker to dev, and smoke-tests dev.
+1. `build.yml` runs `ci.yml`: lint, the test suites, both image builds and their scans. The images
+   stay as the run's `smart-avvik` and `smart-avvik-web` artifacts.
+2. If CI passed and the repository variable `DEPLOY_ON_MAIN` is `true` (it is), its `trigger-deploy`
+   job dispatches deployment-config's `cd.yml` with the run id.
+3. `cd.yml` takes both images over with `entur/ror-gha-workflows`' `handover-image.yml` (check the
+   run, scan, push to the registry as `<image>:main.<date>-SHA<commit>`), runs its `checks.yml`
+   against that commit and deploys the three releases to dev. The web release goes before the API,
+   whose ingress routes to it. Then it smoke-tests dev: `/health`, a leader on the new commit on
+   `/ready`, and `/varsel/` served by the new web build.
 4. prd waits for approval in the `Approve` environment, then deploys and smoke-tests.
 
 ```sh
@@ -129,7 +147,8 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config -f run_id=<bui
 ```
 
 `cd.yml` waits up to 6 minutes for a pod that answers `/ready` with `role: leader` and the deployed
-commit as `version`. After a deploy, `/health`, `/varsel/` and `/historikk/` should answer 200.
+commit as `version`. After a deploy, `/health` and `/varsel/` should answer 200, and `/historikk/`
+302 to the SSO login.
 
 **Never cancel a running Helm deploy job.** Cancelling a run that waits at the `Approve` gate is
 fine. Helm rolls itself back if the rollout times out (about 13
@@ -163,7 +182,9 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config -f image_tag=m
 
 `image_tag` is the tag alone, never `smart-avvik:...` or a full `eu.gcr.io/...` reference: the
 workflow adds the registry and the name, and refuses anything else. (In kix-avvik a full reference
-became a doubled path that took dev down for 5.5 hours on 2026-07-28.)
+became a doubled path that took dev down for 5.5 hours on 2026-07-28.) The same tag rolls back
+`smart-avvik-web` when the registry has `smart-avvik-web:<tag>`. A tag from before the web image
+existed has none, and the web release is then left as it is.
 
 A rollback runs `checks.yml` against the older commit. Its tests are the older commit's, run against
 today's deployment files, and can fail if those changed since. See deployment-config's
@@ -185,6 +206,9 @@ helm --kube-context gke_ent-kub-prd_europe-west1_kub-ent-prd-001 \
   --namespace smart-avvik --install --wait --timeout 13m0s \
   --set common.container.image=eu.gcr.io/entur-system-1287/smart-avvik:<tag>
 ```
+
+The front-ends are the same command with `smart-avvik-web` for the release, the chart directory,
+the values path and the image. Deploy them first.
 
 Run it with `--dry-run` first. The bare command has no automatic rollback. If `helm dependency
 build` complains about a missing repository, ignore it: the chart dependency is vendored.

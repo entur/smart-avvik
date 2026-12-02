@@ -27,13 +27,14 @@ path; hosts `smart-avvik.dev.entur.io` (dev) and `smart-avvik.entur.io` (prd), n
 Kubernetes memory note). It is built from the `Dockerfile` at the **repo root** (context the repo
 root, which `.dockerignore` cuts down to `disruptions/api`); the front-ends are a second image, see
 below. This repository is public and only builds it:
-`.github/workflows/build.yml` runs `ci.yml` (lint, tests, image build, scan) and keeps the image
-as the run's `smart-avvik` artifact. The Helm chart, the environment values, Terraform and the
-deploy live in the private `entur/smart-avvik-deployment-config`, whose `cd.yml` pushes that
-artifact to the registry and deploys it:
+`.github/workflows/build.yml` runs `ci.yml` (lint, tests, both image builds and scans) and keeps
+the images as the run's `smart-avvik` and `smart-avvik-web` artifacts. The Helm charts, the
+environment values, Terraform and the deploy live in the private
+`entur/smart-avvik-deployment-config`, whose `cd.yml` pushes those artifacts to the registry and
+deploys them:
 
 ```sh
-# A push to main builds the image and, once the repository variable DEPLOY_ON_MAIN is "true",
+# A push to main builds the images and, since the repository variable DEPLOY_ON_MAIN is "true",
 # dispatches deployment-config's cd.yml: dev, then prd behind its Approve environment.
 # By hand, to redeploy or roll back an image that is already in the registry:
 gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
@@ -160,7 +161,10 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   never marked immutable) and the dev icon swap. The API image serves no page since 2026-11-30. deployment-config deploys it as release `smart-avvik-web`, and the API release's public
   ingress (in deployment-config's `helm/smart-avvik/env/values-kub-ent-<env>.yaml`) sends the six
   page prefixes there and everything else, through `/`, to the API, so pages and APIs share one
-  host and the SSO cookie and service worker are unchanged. **The SSO pages are gated by nginx on
+  host and the SSO cookie and service worker are unchanged. The one exception is
+  `/notification-api`, which also goes to nginx and gets `404` (since 2026-12-01): the notification
+  API is reached only through the Apigee proxy `smart-avvik-notifications-v1`, whose target is the
+  web release's internal `trafficType: api` ingress `smart-avvik-api[.dev].entur.io`. **The SSO pages are gated by nginx on
   the cookie's presence** (`demo/nginx/sso-true.conf`, on while the release's `SSO_REQUIRED` is
   "true"): nginx can see the cookie but not verify it, so a forged or stale one gets the page
   shell, whose APIs still answer 401. It sends the page's query beside `next` and

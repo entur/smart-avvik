@@ -988,7 +988,10 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   per call, so tst answers 503 today. The consequence was put to the product owner and decided on
   2026-09-09 — this is a public API:
   **`/notification-api/v1` appears in the public `/docs`**, since `docs_url` is FastAPI's default, and
-  unlike Rushvarsel nothing here asks for the product to be unmentioned. The prefix is deliberately
+  unlike Rushvarsel nothing here asks for the product to be unmentioned. Since 2026-12-01 the app
+  host's ingress sends `/notification-api` to nginx, which answers `404`, so the routes `/docs`
+  lists work only through the Apigee proxy (`docs/integrations/notification-api.md`, Environments).
+  The prefix is deliberately
   **not** in `sso.PROTECTED_PREFIXES`: that gate answers an unconfigured deployment with 503 and an
   unauthenticated browser with a 302, and a machine caller following a redirect into an Entra login
   screen gets HTML where it expected JSON. `/test-events` writes **nothing at all**, because the

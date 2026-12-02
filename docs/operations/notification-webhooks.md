@@ -117,7 +117,7 @@ naming the read as the reason and `NOTIFICATION_WEBHOOKS_ENABLED` (off in dev) a
 inert for events: no subscription is loaded and nothing is minted or delivered, so the only surface
 the value reaches in dev is the read. prd set it later the same day, on the product owner's call,
 for the same reason and with the same thing keeping it inert for events (`NOTIFICATION_WEBHOOKS_ENABLED`
-is off in prd too), so a read on `smart-avvik.entur.io` carries the model's prose under the read's own
+is off in prd too), so a read in prd carries the model's prose under the read's own
 allowances. tst does not set it; there every entry the read serves reads `wording.status: disabled`
 with the template, which is correct and complete. When the webhook channel itself is enabled in an
 environment, this flag's value is the rollout order's second step below and a restart applies it.

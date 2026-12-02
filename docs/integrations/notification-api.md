@@ -1,6 +1,6 @@
 # Journey notification webhooks — notification API
 
-`/notification-api/v1` lets a client register the same kind of watch a traveller registers in
+The notification API lets a client register the same kind of watch a traveller registers in
 `/varsel` — origin, destination, weekdays and a boarding window — and receive one signed HTTPS
 webhook per disrupted train, carrying the ready-to-display Norwegian title and body `/varsel` would
 have pushed to its own browsers.
@@ -9,6 +9,11 @@ This document is the contract. `firebase-bff.md` beside it is the integration gu
 vendored TypeScript packages, which is where a client should start; the operating contract — flags,
 rollout order, retention clauses checked against the code, and what an operator has to do — is
 `../operations/notification-webhooks.md`.
+
+Every path in this document is relative to the base URL of your environment, which is Entur's API
+gateway (see [Environments](#environments)): `POST /subscriptions` in dev is
+`POST https://api.dev.entur.io/smart-avvik/notifications/v1/subscriptions`. Inside the app the same
+routes sit under `/notification-api/v1`, which is not reachable from outside.
 
 The machine-readable contracts are checked in and are the authority where this page and they
 disagree:
@@ -69,8 +74,10 @@ nobody registered. `../operations/notification-webhooks.md` states the five limi
 3. **Register a test-only watch.**
 
    ```http
-   POST /notification-api/v1/subscriptions
+   POST /smart-avvik/notifications/v1/subscriptions
+   Host: api.dev.entur.io
    Authorization: Bearer sman_0123456789abcdef0123.<secret>
+   ET-Client-Name: acme-commuterapp
    Content-Type: application/json
 
    {"subscription_id": "smoke-1", "destination_id": "acme-prod",
@@ -80,7 +87,7 @@ nobody registered. `../operations/notification-webhooks.md` states the five limi
    ```
 
    `test: true` is **immutable** — it cannot be set or cleared later, only deleted and re-created.
-4. **Fire a synthetic event.** `POST /notification-api/v1/test-events` with
+4. **Fire a synthetic event.** `POST /test-events` with
    `{"subscription_id": "smoke-1"}`. One signed event goes to your callback, nothing is stored on
    our side, and the daily cap is untouched. Six per minute.
 5. **Register the real watches** with `test` omitted, and watch for events.
@@ -183,7 +190,8 @@ gating onboarding on the flag that needs onboarding is circular. Two consequence
 
 - `/notification-api/v1` appears in the app's public `/docs` (FastAPI's default `docs_url`). Accepted
   rather than overlooked: this surface is publicly reachable by design, with the credential, the
-  two-tier limiter and the quotas in front of it.
+  two-tier limiter and the quotas in front of it. The routes listed there answer `404` on the app's
+  host; call them through the gateway.
 - A deployment whose store or key pepper is not configured answers **503
   `{"detail": "channel_not_configured"}`** with `Retry-After: 60` on every **credentialed** route —
   never 401. The public read is the exception: it never touches the store or the pepper, so it is
@@ -193,11 +201,10 @@ gating onboarding on the flag that needs onboarding is circular. Two consequence
   inherited everywhere, so the pepper is the only discriminator. Any other store fault answers **503 `store_unavailable`**.
 - **The public read has a 503 of its own**: **503 `{"detail": "predictions_not_loaded"}`** with
   `Retry-After: 60` while the process has no predictions loaded. It is deliberately never an empty
-  list — an empty list off an empty cache would report an empty process as a calm day. Since
-  2026-09-25 a new process loads the predictions the previous one built before it takes requests, so
-  an ordinary deploy no longer produces it; you meet it when those were missing or more than ten
-  minutes old (a first deploy, or after the service was down), for about a minute and a half, until
-  the first poller cycle. Your own cache carries the panel across it. A failed match answers **503 `matcher_failed`**, likewise retryable.
+  list: an empty list off an empty cache would report an empty process as a calm day. A new
+  process loads the predictions the last one built before it takes requests, whatever their age, so
+  a deploy or a restart does not produce it; you meet it only when no predictions were ever built
+  in that environment, until the first poller cycle. Your own cache carries the panel across it. A failed match answers **503 `matcher_failed`**, likewise retryable.
 
 `NOTIFICATION_WEBHOOKS_ENABLED` gates the *notification pass* — whether the poller matches
 subscriptions and delivers events — not the API. With it off you can register watches and read them
@@ -207,7 +214,7 @@ back; no event is minted and nothing is delivered.
 
 ## Routes
 
-All seven sit under `/notification-api/v1`. On the six credentialed ones both the authentication and
+All seven sit under the base URL ([Environments](#environments)). On the six credentialed ones both the authentication and
 the throttle dependency run before the handler; the seventh, `GET /journey-alerts`, is public and has
 [its own section](#the-journey-keyed-read).
 
@@ -475,7 +482,7 @@ requests about unchanged data.
 
 ## The journey-keyed read
 
-`GET /notification-api/v1/journey-alerts` answers "what would Smarte reisevarsler be warning about on this
+`GET /journey-alerts` answers "what would Smarte reisevarsler be warning about on this
 trip right now?" for a definition **nobody registered**, with **no credential**. An example is showing
 information about a user's favourite routes: one read per saved route when a user opens the app. The selection is
 the notification pass's own — the same trains, the same per-operator bar, the same collapse of
@@ -812,7 +819,7 @@ definition is registered**.
 
 ## The journey-status read
 
-`GET /notification-api/v1/journey-status` answers "how does today look on this trip, all of it?":
+`GET /journey-status` answers "how does today look on this trip, all of it?":
 every Vy and SJ Norge train in today's window that boards at the origin and lets the traveller off
 at the destination, in departure order, the ones that already ran included — and, where the
 deployment evaluates trips with a change, every departure with a change the service judges, under
@@ -1351,8 +1358,8 @@ contract either way, so lengthening it later is a contract change rather than a 
 Both go through Entur's API gateway (Apigee proxy `smart-avvik-notifications-v1`), which forwards
 every route, the `Authorization` header included, to the app. Send `ET-Client-Name` on every
 request: the gateway's quota is keyed on it (see [Rate limits and quotas](#rate-limits-and-quotas)).
-The app's own host (`https://smart-avvik[.dev].entur.io/notification-api/v1`) still answers for now
-and will be closed to clients; do not build against it.
+The app's own host (`https://smart-avvik[.dev].entur.io/notification-api/v1`) answers `404` since
+2026-12-01; the gateway is the only way in.
 
 Each is a separate GCP project with its own runtime identity, its own Firestore database, its own
 signing root and its own key pepper. Credentials, destinations, subscriptions and events do not cross
@@ -1363,6 +1370,12 @@ between them — that isolation is what the project boundary enforces, not an ap
 ## Changes to the contract
 
 Listed here from 2026-10-28; earlier additions are dated where they are described ("since …").
+
+**2026-12-01: the app's own host no longer serves the API.**
+`https://smart-avvik.entur.io/notification-api/v1` and
+`https://smart-avvik.dev.entur.io/notification-api/v1` answer `404`. Use the gateway base URLs
+from 2026-11-30 below. Nothing else changes. The paths in this document are now written relative to
+the base URL.
 
 **2026-11-30 — the API is served through Entur's API gateway.** The base URLs are now
 `https://api.entur.io/smart-avvik/notifications/v1` and
