@@ -752,14 +752,14 @@ def _claude_client() -> Any:
     )
 
 
-def _gemini_client(*, sdk_retry: bool = True) -> Any:
+def _gemini_client(*, sdk_retry: bool = True, timeout_s: float = _TIMEOUT_S) -> Any:
     """`sdk_retry=False` is the wording's client: `_gemini_write` makes its own attempts since
     2026-10-23 (see `_RETRY_OPTIONS`), and the SDK's retry under them would make a failing wording
-    four attempts and 40 s. `situation_english` keeps the SDK's."""
+    four attempts and 40 s. `situation_english` keeps the SDK's, with its own `timeout_s`."""
     from google import genai
 
     # google-genai takes milliseconds, and PER ATTEMPT
-    http_options: dict[str, Any] = {"timeout": int(_TIMEOUT_S * 1000)}
+    http_options: dict[str, Any] = {"timeout": int(timeout_s * 1000)}
     if sdk_retry:
         http_options["retry_options"] = _RETRY_OPTIONS
     return genai.Client(

@@ -68,6 +68,11 @@ FAILURE_TTL_S = 3_600
 FOLLOW_READ_MAX = 500
 # Four fields out per call since nynorsk, two of them a long bus description.
 _MAX_OUTPUT_TOKENS = 4096
+# Per attempt. The wording's `llm_message._TIMEOUT_S` (9.5 s, ~7.4 s of model time) is sized for a
+# poller pass; a translation runs on this pool, off every request path, and a long description in
+# two languages can need more. Under 9.5 s such a text gets a 504 on both attempts, again every
+# FAILURE_TTL_S, and never a translation. Two attempts at 60 s hold a worker at most ~2 min.
+_TIMEOUT_S = 60.0
 
 _PROMPT = """\
 Translate this Norwegian public-transport disruption message for travellers into English and into
@@ -269,12 +274,21 @@ def _translate_one(key: str, summary: str | None, description: str | None) -> No
     try:
         result = _translate(summary, description)
     except Exception as exc:  # noqa: BLE001 - any failure means "no translation yet", never a raise on the pool
-        # The class only: the texts are an operator's public words, but a log line is not where the
-        # payload's prose belongs.
+        # The class, the digest and the length only: the texts are an operator's public words, but a
+        # log line is not where the payload's prose belongs. The digest shows a text failing again
+        # every FAILURE_TTL_S; the length, whether the long ones do.
         logger.warning(
             "Situation translation failed (%s)",
             type(exc).__name__,
-            extra={"fields": {"event": "situation_english", "result": "error", "error": type(exc).__name__}},
+            extra={
+                "fields": {
+                    "event": "situation_english",
+                    "result": "error",
+                    "error": type(exc).__name__,
+                    "digest": key[:12],
+                    "chars": len(summary or "") + len(description or ""),
+                }
+            },
         )
         with _lock:
             _inflight.discard(key)
@@ -413,7 +427,7 @@ def follow(*, beat: Callable[[], None] | None = None) -> int:
 def _translate(summary: str | None, description: str | None) -> dict[str, Translation]:
     """One Gemini call, every language. Raises on anything that is not a translation of every field
     present into every language."""
-    client = llm_message._gemini_client()
+    client = llm_message._gemini_client(timeout_s=_TIMEOUT_S)
     response = client.models.generate_content(
         model=llm_message._GEMINI_MODEL,
         contents=json.dumps({"summary": summary, "description": description}, ensure_ascii=False),

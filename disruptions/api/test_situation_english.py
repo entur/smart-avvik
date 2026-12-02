@@ -4,6 +4,7 @@ Hermetic: `_translate` (the one Vertex call) is replaced by a recorder and the p
 each task inline, so a submission and its landing are one step.
 """
 
+import inspect
 import json
 import logging
 from contextlib import contextmanager
@@ -168,7 +169,7 @@ def test_one_reply_answers_both_languages_and_one_missing_field_refuses_the_whol
 
     def client(reply):
         respond = lambda **_: SimpleNamespace(text=json.dumps(reply))
-        return lambda: SimpleNamespace(models=SimpleNamespace(generate_content=respond))
+        return lambda **_: SimpleNamespace(models=SimpleNamespace(generate_content=respond))
 
     saved = llm_message._gemini_client
     try:
@@ -188,6 +189,30 @@ def test_one_reply_answers_both_languages_and_one_missing_field_refuses_the_whol
             raise AssertionError("an untranslated nynorsk field was accepted")
     finally:
         llm_message._gemini_client = saved
+
+
+def test_a_translation_gets_its_own_longer_deadline():
+    """Under the wording's 9.5 s a long description in two languages got a 504 on both attempts,
+    every FAILURE_TTL_S, and never a translation."""
+    asked = {}
+
+    def client(**kwargs):
+        asked.update(kwargs)
+        reply = {"summary_en": "Road closed", "description_en": None, "summary_nn": "Stengd veg",
+                 "description_nn": None}
+        respond = lambda **_: SimpleNamespace(text=json.dumps(reply))
+        return SimpleNamespace(models=SimpleNamespace(generate_content=respond))
+
+    saved = llm_message._gemini_client
+    try:
+        llm_message._gemini_client = client
+        se._translate("Stengt vei", None)
+    finally:
+        llm_message._gemini_client = saved
+    assert asked == {"timeout_s": se._TIMEOUT_S}, asked
+    assert se._TIMEOUT_S > llm_message._TIMEOUT_S
+    # The wording's client keeps its own deadline: its callers reserve _WORST_CASE_CALL_S.
+    assert inspect.signature(llm_message._gemini_client).parameters["timeout_s"].default == llm_message._TIMEOUT_S
 
 
 def test_the_payload_situations_carry_both_translations_and_say_where_they_came_from():
