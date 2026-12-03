@@ -11,17 +11,17 @@ packages:
 # Every dependency more than one app declares has its range here once; the apps name it as
 # `catalog:`. A dependency only one app uses stays in that app's package.json.
 catalog:
-  '@entur/a11y': ^0.4.1
-  '@entur/alert': ^0.22.1
-  '@entur/button': ^5.1.1
-  '@entur/expand': ^4.0.7
-  '@entur/form': ^10.3.1
-  '@entur/icons': ^10.0.6
-  '@entur/layout': ^5.0.1
-  '@entur/loader': ^0.9.0
-  '@entur/menu': ^7.4.1
-  '@entur/tokens': ^4.2.0
-  '@entur/typography': ^3.0.7
+  '@entur/a11y': ^0.4.3
+  '@entur/alert': ^0.22.3
+  '@entur/button': ^5.2.3
+  '@entur/expand': ^4.1.3
+  '@entur/form': ^10.3.3
+  '@entur/icons': ^10.2.0
+  '@entur/layout': ^5.1.3
+  '@entur/loader': ^0.9.3
+  '@entur/menu': ^7.5.2
+  '@entur/tokens': ^4.4.0
+  '@entur/typography': ^3.2.2
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
   '@vitejs/plugin-react': ^6.3.0
