@@ -73,8 +73,10 @@ SUBSCRIPTION = {"endpoint": "https://fcm.googleapis.com/x", "keys": {"p256dh": "
 
 # Oslo stops A (order 1) -> B (order 5) on a train flagged by situation S1. The endpoints match
 # against the real clock (departed trains are filtered out), so the departure must lie in the
-# future: two hours from now, matched by all-day/all-days journey windows below.
-DEP = datetime.now(tz=_OSLO) + timedelta(hours=2)
+# future: two hours from now, matched by all-day/all-days journey windows below. Whole minutes,
+# like a real timetable: the windows end at 23:59, which takes 23:59:00 and drops 23:59:01, so a
+# fixture that kept the seconds and landed in that last minute failed a run started near 21-22 Oslo.
+DEP = (datetime.now(tz=_OSLO) + timedelta(hours=2)).replace(second=0, microsecond=0)
 SNAPSHOT = {
     "S1": [
         FakeCall("t1", "A", 1, DEP, p_cancel=0.82, p_impact_dep=0.9),

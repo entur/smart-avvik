@@ -1856,7 +1856,8 @@ def test_the_real_provider_charges_the_pull_ledger():
     """`main._varsel_impact` hard-coded `"poller"` until 2026-09-10. A provider that ACCEPTS the
     keyword and ignores it satisfies the Protocol (CI runs no type checker) and every recording
     double alike; only the ledger can tell, so this asks the ledger through the real provider."""
-    dep = datetime.now(tz=_OSLO) + timedelta(hours=2)
+    # Whole minutes: the 23:59 window end drops 23:59:01 (see DEP in test_varsel_api.py).
+    dep = (datetime.now(tz=_OSLO) + timedelta(hours=2)).replace(second=0, microsecond=0)
     _install_snapshot({"S1": _nsr_train(dep, p_cancel=0.8, p_impact_dep=0.9)})
     varsel.configure(impact_provider=main._varsel_impact, stops_provider=list)
     saved = _install_budgeted_fetch(lambda *a, **k: [])
