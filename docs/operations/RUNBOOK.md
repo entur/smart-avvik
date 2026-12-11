@@ -226,7 +226,7 @@ The common cases:
 | 1b Two poller leaders | Two pods each believe they lead | Find the stalled pod (gauge 1, `/ready` says follower) and delete it. Never edit or delete the lease document. |
 | 2 Rebuild stale | No cycle finished for an hour | Can be a quiet night. In the daytime, read `poller_phase` logs for the phase that hangs or fails, often BigQuery, and check that new SIRI-SX rows arrive. |
 | 5 Pod not ready | A pod is out of rotation | During a deploy this is often the outgoing pod. Check rule 10 before acting. |
-| 6 ERROR logged | Something logged at ERROR | Read the record in `ent-kub-<env>`. The first ERROR after a restart does not trigger this rule. |
+| 6 ERROR logged | Something logged at ERROR | Read the record in `ent-kub-<env>`. The first ERROR after a restart does not trigger this rule. A trace export that times out (`Failed to export traces … DEADLINE_EXCEEDED`) is logged at WARNING, so it never fires this rule. If it repeats on every batch, egress to `telemetry.googleapis.com` is blocked: traces are lost, the app is fine, and no rule fires. |
 | 9 Labelling stale | The nightly labelling query has not succeeded for 48 h | Check the `varsel-label-daily` scheduled query in the environment's project. Unlabelled decisions are lost after 10 days. |
 | 10 5xx rate | Requests are failing | Check pod readiness and recent deploys. |
 
