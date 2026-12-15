@@ -290,6 +290,17 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   `.claude/rules/varsel.md`). It is UNIONed into `et_cancelled` and nowhere else — the state
   features average `call_cancelled` over `rail_calls_planned_today`, and a removed row there would
   move every real train's forecast on exactly the cut days.
+- **The flagged Vy `p_cancel` carries a LIVE layer** (2026-12-01, `predict_calls.sql`'s `wch`):
+  `sigmoid(-2.284 + 0.524·logit(p))` on Vy situation rows whose served summary is not «Ta neste/andre
+  tog». It is folded into the Platt pair, so `p_cancel` and both `p_impact` columns move together.
+  The offline layers are fine on `training_calls`, but served live they said 0.71 where 0 % were
+  cancelled (2026-10-21..11-30). Cancellation-led alerts from «Buss i tillegg til tog», «Stopper
+  ekstra på…» and the rest were cancelled 1 of 58 times; «Ta neste tog» 13 of 38, so it is left alone
+  though it is overconfident too (0.71 -> 19 %). **The constants are a
+  snapshot**: a `cancel_platt*` refit or a `cancel_clf` retrain stales them silently. And the
+  decision log stores the CORRECTED p from the deploy on, so a refit with
+  `data/queries/fit_sx_cancel_live_layer.py` must pass `--layer-since`. `/historikk`'s `predicted`
+  rates are not comparable across the deploy, and `/demo`'s static tables do not carry the layer.
 - **A no-SX alert is cut HIGHER than a published one — 0.85, not 0.65** (`alert_policy`), which is
   the opposite of what a 12x-lower base rate suggests. Without a message the only signal is the last
   hour of observation (`own_prev_delay`, `line_now_*`), so the probability decays with the ask

@@ -95,6 +95,25 @@ def test_log_records_are_counted_by_level_and_emit_never_raises():
     assert _sample("smart_avvik_log_records_total", {"level": "INFO"}) == before_info + 2
 
 
+def test_a_trace_export_timeout_counts_as_warning_and_other_export_failures_as_error():
+    """The "ERROR logged" alert reads smart_avvik_log_records_total{level="ERROR"}. A trace batch dropped
+    on DEADLINE_EXCEEDED must not move it; PERMISSION_DENIED still must. Each case asserts that its
+    own level moved too, so a record dropped before the counter cannot pass as "not an ERROR"."""
+    metrics.configure()
+    exporter_logger = logging.getLogger("opentelemetry.exporter.otlp.proto.grpc.exporter")
+    fmt = "Failed to export %s to %s, error code: %s, error details: %s"
+    endpoint = "telemetry.googleapis.com:443"
+    for code, counted, not_counted in (
+        ("StatusCode.DEADLINE_EXCEEDED", "WARNING", "ERROR"),
+        ("StatusCode.PERMISSION_DENIED", "ERROR", "WARNING"),
+    ):
+        levels = (counted, not_counted)
+        before = {lvl: _sample("smart_avvik_log_records_total", {"level": lvl}) for lvl in levels}
+        exporter_logger.error(fmt, "traces", endpoint, code, "details")
+        assert _sample("smart_avvik_log_records_total", {"level": counted}) == before[counted] + 1, code
+        assert _sample("smart_avvik_log_records_total", {"level": not_counted}) == before[not_counted], code
+
+
 def test_setup_rerun_needs_reconfigure_and_installs_exactly_one_handler():
     """logging_setup.setup() wipes root handlers — the counting handler with them — so a re-setup
     needs a re-configure; configure() is idempotent so calling it twice installs one handler."""

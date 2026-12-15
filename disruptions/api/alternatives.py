@@ -33,11 +33,13 @@ Design notes
   when any of its ``transit_refs`` is one of the affected ``(operator, jkey)`` pairs — JP's reply
   contains the disrupted train's own pattern, and it would win outright. The synthesized
   ``original`` rides an affected journey *by construction*, so it is exempt; dropping it would make
-  the "stay put" answer unreachable. That exemption covers **every** rival-cut — the departure
-  window and the risk partition too, both of which excluded the baseline in practice; see
-  :func:`select_best`. Riding an affected *line* is no longer a hard exclusion: it
-  feeds ``AlternativeCandidate.risky``, which the selector treats as a preference (a safe journey
-  arriving two hours late must not beat a slightly risky one that gets the traveller there on time).
+  the "stay put" answer unreachable. That exemption covers **every** rival-cut, the departure
+  window included, which excluded the baseline in practice; see :func:`select_best`. Riding an
+  affected *line* is not an exclusion: it feeds ``AlternativeCandidate.risky``, which has ranked
+  nothing since 2026-10-13 (a safe journey arriving two hours late must not beat a slightly risky one
+  that gets the traveller there on time). A rival's ``risky`` is only published as ``at_risk`` on the
+  offer; risk ranks through the predicted arrival in the cost, and drops a candidate only when it is
+  ``likely_cancelled``. The original's ``risky`` still matters: it lifts the materiality gate.
 * **Fail open, always.** Every failure path — timeout, GraphQL ``errors``, an empty
   ``tripPatterns``, a malformed payload — yields ``None``. This sits on the poller thread behind a
   push notification; it must never be the reason an alert does not go out.

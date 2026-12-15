@@ -36,6 +36,41 @@ from opentelemetry import trace
 
 logger = logging.getLogger(__name__)
 
+#: The OTLP/gRPC exporter's module logger: its "Failed to export" line is the only ERROR it logs.
+_EXPORTER_LOGGER = "opentelemetry.exporter.otlp.proto.grpc.exporter"
+
+
+class _ExportTimeoutAsWarning(logging.Filter):
+    """Logs a trace batch dropped on DEADLINE_EXCEEDED at WARNING, not ERROR.
+
+    The exporter gives each attempt the whole remaining deadline, so a timed-out attempt is never
+    retried and one slow answer from telemetry.googleapis.com is one ERROR. Each one fired the
+    "ERROR logged" alert. A logger filter runs before root's handlers, so the JSON severity and
+    ``smart_avvik_log_records_total`` both see the new level.
+    Every other code (PERMISSION_DENIED, UNAVAILABLE) stays ERROR.
+
+    ponytail: a blackholed egress times out every batch and is now WARNING-only, so tracing could
+    stop without an alert. The app is unaffected; add an "N in M minutes stays ERROR" escape if
+    lost traces ever matter.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            if record.levelno == logging.ERROR:
+                message = record.getMessage()
+                if message.startswith("Failed to export") and "DEADLINE_EXCEEDED" in message:
+                    record.levelno, record.levelname = logging.WARNING, "WARNING"
+        except Exception:  # noqa: BLE001, S110 - a filter must never stop a record
+            pass
+        return True
+
+
+# At import, not in setup(): naming the logger imports nothing (KTD3), and setup() runs repeatedly
+# in tests. Filters survive logging_setup.setup(), which replaces only root's handlers.
+_exporter_logger = logging.getLogger(_EXPORTER_LOGGER)
+if not any(isinstance(f, _ExportTimeoutAsWarning) for f in _exporter_logger.filters):
+    _exporter_logger.addFilter(_ExportTimeoutAsWarning())
+
 # deployment.py:43's parse, repeated rather than imported for the same reason deployment repeats
 # llm_message's: this module must import nothing heavier than the OTel API.
 _TRUTHY = ("true", "1", "yes", "on")
@@ -268,7 +303,8 @@ def setup(exporter_factory=None) -> None:
     "Failed to export" at ERROR for every batch it cannot deliver — roughly one every 5 s under
     the default BatchSpanProcessor schedule — and a non-retryable code (PERMISSION_DENIED from a
     missing trace-write role, UNAVAILABLE from a disabled service) never stops recurring. The app
-    is unaffected; the ERROR channel is not. That is why the flag ships off in an environment
+    is unaffected; the ERROR channel is not. DEADLINE_EXCEEDED alone is logged at WARNING
+    (:class:`_ExportTimeoutAsWarning`). That is why the flag ships off in an environment
     whose IAM has not been verified, rather than relying on the failure being harmless.
 
     ``exporter_factory`` is the test seam: injecting an in-memory exporter is what lets the suite
