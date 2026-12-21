@@ -12,23 +12,23 @@ packages:
 # `catalog:`. A dependency only one app uses stays in that app's package.json.
 catalog:
   '@entur/a11y': ^0.4.3
-  '@entur/alert': ^0.22.3
-  '@entur/button': ^5.2.3
-  '@entur/expand': ^4.1.3
-  '@entur/form': ^10.3.3
+  '@entur/alert': ^0.22.6
+  '@entur/button': ^5.2.4
+  '@entur/expand': ^4.1.4
+  '@entur/form': ^10.3.6
   '@entur/icons': ^10.2.0
-  '@entur/layout': ^5.1.3
-  '@entur/loader': ^0.9.3
-  '@entur/menu': ^7.5.2
+  '@entur/layout': ^5.3.0
+  '@entur/loader': ^0.9.4
+  '@entur/menu': ^7.5.5
   '@entur/tokens': ^4.4.0
-  '@entur/typography': ^3.2.2
+  '@entur/typography': ^3.3.0
   '@types/react': ^19.3.4
   '@types/react-dom': ^19.3.0
   '@vitejs/plugin-react': ^6.3.1
   'react': ^19.3.1
   'react-dom': ^19.3.1
   'typescript': ^7.0.2
-  'vite': ^8.4.1
+  'vite': ^8.4.4
 
 # pnpm refuses versions published less than a day ago. Dependabot's cooldown (4 days) exempts
 # @entur/*, so its bumps can be fresher than that; exempt them here too, or their PRs fail CI.
