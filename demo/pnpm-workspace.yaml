@@ -22,7 +22,7 @@ catalog:
   '@entur/menu': ^7.5.2
   '@entur/tokens': ^4.4.0
   '@entur/typography': ^3.2.2
-  '@types/react': ^19.3.0
+  '@types/react': ^19.3.4
   '@types/react-dom': ^19.3.0
   '@vitejs/plugin-react': ^6.3.1
   'react': ^19.3.1
