@@ -27,7 +27,7 @@
     "standardwebhooks": "1.4.1"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "typescript": "^7.0.2"
   }
 }
