@@ -122,7 +122,7 @@ A push to `main` here starts the chain:
 1. `build.yml` runs `ci.yml`: lint, the test suites, both image builds and their scans. The images
    stay as the run's `smart-avvik` and `smart-avvik-web` artifacts.
 2. If CI passed and the repository variable `DEPLOY_ON_MAIN` is `true` (it is), its `trigger-deploy`
-   job dispatches deployment-config's `cd.yml` with the run id.
+   job starts deployment-config's `cd.yml` with the run id, through the OSS Dispatcher.
 3. `cd.yml` takes both images over with `entur/ror-gha-workflows`' `handover-image.yml` (check the
    run, scan, push to the registry as `<image>:main.<date>-SHA<commit>`), runs its `checks.yml`
    against that commit and deploys the three releases to dev. The web release goes before the API,
@@ -136,7 +136,9 @@ gh run list --repo entur/smart-avvik-deployment-config --workflow cd.yml --limit
 ```
 
 Check after every merge that the dev deploy ran: `trigger-deploy` only runs after CI passed, so a
-red test on `main` means the merge never reaches dev, and the PR shows nothing wrong.
+red test on `main` means the merge never reaches dev, and the PR shows nothing wrong. A green
+`trigger-deploy` only means that the dispatcher accepted the request. If it failed, use "Re-run
+failed jobs": `cd.yml` rejects the `run_id` of a failed build.
 
 To deploy by hand from deployment-config: `-f run_id=<build run id>` hands over and deploys a build
 of `main`, `-f image_tag=main.<date>-SHA<commit>` redeploys an image already in the registry, and no

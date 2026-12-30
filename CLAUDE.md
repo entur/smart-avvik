@@ -35,7 +35,8 @@ deploys them:
 
 ```sh
 # A push to main builds the images and, since the repository variable DEPLOY_ON_MAIN is "true",
-# dispatches deployment-config's cd.yml: dev, then prd behind its Approve environment.
+# starts deployment-config's cd.yml through the OSS Dispatcher: dev, then prd behind its Approve
+# environment.
 # By hand, to redeploy or roll back an image that is already in the registry:
 gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   -f image_tag=main.<date>-SHA<commit>
