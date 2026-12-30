@@ -6,11 +6,9 @@
 # artifact from this run with entur/ror-gha-workflows' handover-image.yml, pushes it to Entur's
 # registry and deploys it to dev, then tst and prd behind approvals.
 #
-# The dispatch uses DEPLOY_TRIGGER_TOKEN from the `deploy-trigger` environment: team-ror's shared
-# token with Actions access to the deployment-config repositories (entur/ror-tasks#45 lists the
-# repos that hold it; pat-expiry.yml warns before it expires). It is off until the repository
-# variable DEPLOY_ON_MAIN is "true", so nothing deploys before the platform is ready. Pull requests
-# never reach it, and pull requests from forks get no secrets at all.
+# The dispatch goes through the OSS Dispatcher with a short-lived GitHub OIDC token, not a secret.
+# smart-avvik-deployment-config's allowlist accepts only this workflow, on push to main. The
+# repository variable DEPLOY_ON_MAIN turns it on.
 
 name: Build
 
@@ -43,9 +41,9 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
     # The union of what ci.yml's jobs ask for: the test job writes checks, gha-docker's build asks
-    # for id-token (unused here, since nothing trusts this repository's tokens), and gha-security's
-    # scan comments on the pull request and uploads SARIF. Pull requests from forks get a read-only
-    # token whatever this says.
+    # for id-token (unused here; only trigger-deploy needs one), and gha-security's scan comments on
+    # the pull request and uploads SARIF. Pull requests from forks get a read-only token whatever
+    # this says.
     permissions:
       contents: write
       checks: write
@@ -61,18 +59,19 @@ jobs:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main'
       && github.repository_owner == 'entur' && vars.DEPLOY_ON_MAIN == 'true'
+    permissions:
+      id-token: write
+    uses: entur/gha-workflow-dispatch/.github/workflows/dispatch.yml@v1
+    with:
+      workflow_type: deploy
+      target_repository: entur/smart-avvik-deployment-config
+
+  # Shows where to find the deploy run, since the dispatcher returns no URL.
+  deploy-link:
+    needs: [trigger-deploy]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: deploy-trigger
     permissions: {}
     steps:
-      - env:
-          GH_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
-        # REST dispatch with an explicit ref: the token only has Actions access, which
-        # `gh workflow run`'s default-branch lookup cannot use. A missing run link must not fail
-        # the job once the dispatch went through.
-        run: |
-          out=$(gh api -X POST repos/entur/smart-avvik-deployment-config/actions/workflows/cd.yml/dispatches \
-            -f ref=main -f "inputs[run_id]=$GITHUB_RUN_ID" -F return_run_details=true)
-          url=$(jq -r '.html_url // empty' <<<"$out" 2>/dev/null || true)
-          echo "Deploy run: ${url:-https://github.com/entur/smart-avvik-deployment-config/actions/workflows/cd.yml}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: |
+          echo "Dispatch accepted. Look for \"Deploy smart-avvik run $GITHUB_RUN_ID\" in https://github.com/entur/smart-avvik-deployment-config/actions/workflows/cd.yml" | tee -a "$GITHUB_STEP_SUMMARY"
