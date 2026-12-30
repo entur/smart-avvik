@@ -127,8 +127,8 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   and the dataset itself is **not** a Terraform resource — the app creates it at startup and CTASes
   into it, so `dataset_id` stays a literal string.
 - **The internal surfaces are behind Entur SSO** (`disruptions/api/sso.py`; `/historikk`,
-  `/meldinger`, `/rushhistorikk` and `/demo`, pages and APIs both (the pages, once served by the web
-  image, by nginx's cookie check; see below) — `sso.PROTECTED_PREFIXES` is the
+  `/meldinger`, `/rushhistorikk` and `/demo`, pages and APIs both (the pages, served by the web
+  image, by web.py's cookie check; see below) — `sso.PROTECTED_PREFIXES` is the
   list, pinned exactly by `test_sso.py`; everything traveller-facing stays public). OIDC
   authorization-code flow against **Auth0's partner tenant** (`partner.<dev|staging|>.entur.org`,
   Entra-federated through the `entur-waad` connection), which is the official route per Team
@@ -154,25 +154,30 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   with no server-side store; `/auth/logout` also ends the Auth0 session (`/v2/logout`, never
   `federated`, which would sign the person out of Microsoft 365). Local runs use
   `http://localhost:8000/auth/callback`, registered on the dev application only.
-- **The front-ends have their own image** (`demo/Dockerfile`, context `demo/`, artifact
-  `smart-avvik-web`): one node stage builds every app into its own `dist/` (gitignored; Vite runs
-  `tsc -b` first, so a TypeScript error fails the build), and nginx serves each bundle at its Vite
-  `base`, with `demo/nginx/` reproducing `_VersionedStaticFiles`' cache policy (an asset's 404 is
-  never marked immutable) and the dev icon swap. The API image serves no page since 2026-11-30. deployment-config deploys it as release `smart-avvik-web`, and the API release's public
+- **The front-ends have their own image** (`demo/Dockerfile`, context the repo root, cut down by
+  `demo/Dockerfile.dockerignore`, artifact `smart-avvik-web`): one node stage builds every app into
+  its own `dist/` (gitignored; Vite runs `tsc -b` first, so a TypeScript error fails the build), and
+  `disruptions/api/web.py` serves each bundle at its Vite `base` on the API's distroless Python base,
+  with the `web` dependency group only (FastAPI and uvicorn). It imports the cache policy
+  (`static_files._VersionedStaticFiles`, so an asset's 404 is never marked immutable), the SSO
+  prefixes (`sso.py`) and the JSON logging (`logging_setup.py`) instead of copying them, and does
+  the dev icon swap (`web.DEV_ICONS`). The node stage gzips the text files once; web.py serves the
+  `.gz` beside a file and compresses nothing per request (Starlette's GZipMiddleware works at level 9
+  in the event loop, which a 0.05-CPU pod can't afford). The API image serves no page since 2026-11-30. deployment-config deploys it as release `smart-avvik-web`, and the API release's public
   ingress (in deployment-config's `helm/smart-avvik/env/values-kub-ent-<env>.yaml`) sends the six
   page prefixes there and everything else, through `/`, to the API, so pages and APIs share one
   host and the SSO cookie and service worker are unchanged. The one exception is
-  `/notification-api`, which also goes to nginx and gets `404` (since 2026-12-01): the notification
+  `/notification-api`, which also goes to the web release and gets `404` (since 2026-12-01): the notification
   API is reached only through the Apigee proxy `smart-avvik-notifications-v1`, whose target is the
-  web release's internal `trafficType: api` ingress `smart-avvik-api[.dev].entur.io`. **The SSO pages are gated by nginx on
-  the cookie's presence** (`demo/nginx/sso-true.conf`, on while the release's `SSO_REQUIRED` is
-  "true"): nginx can see the cookie but not verify it, so a forged or stale one gets the page
-  shell, whose APIs still answer 401. It sends the page's query beside `next` and
-  `sso._next_with_query` puts it back, which /demo's shareable links need. `demo/nginx/check.sh
-  <image>` runs the image and checks all of it (CI's `docker-web-check`); `test_web_image.py` pins
-  the image's sources to `sso.PROTECTED_PREFIXES`, the Vite bases and the icon files, and keeps
-  node out of the API image. Locally: `docker build -t web -f demo/Dockerfile demo &&
-  demo/nginx/check.sh web`. To develop a page, run uvicorn on :8000 and the app's `pnpm dev`,
+  web release's internal `trafficType: api` ingress `smart-avvik-api[.dev].entur.io`. **The SSO pages are gated by web.py on
+  the cookie's presence** (on while the release's `SSO_REQUIRED` reads as on to `sso.required()`):
+  the web release has no session secret, so it can see the cookie but not verify it, and a forged
+  or stale one gets the page shell, whose APIs still answer 401. The page's query goes inside
+  `next`, which /demo's shareable links need. `demo/check.sh <image>` runs the image and checks all
+  of it (CI's `docker-web-check`); `test_web.py` checks web.py without Docker; `test_web_image.py`
+  pins `web.PAGES` to the Vite bases and the `COPY` lines, `web.DEV_ICONS` to the icon files, the
+  modules and dependency group the image ships, and keeps node out of the API image. Locally:
+  `docker build -t web -f demo/Dockerfile . && demo/check.sh web`. To develop a page, run uvicorn on :8000 and the app's `pnpm dev`,
   which proxies its `-api` there; for a gated page, sign in first at
   `http://localhost:8000/auth/login` with SSO configured (a cookie ignores the port, and it is not
   `Secure` on localhost). The six apps are one **pnpm** workspace (`demo/pnpm-workspace.yaml`,
@@ -184,9 +189,9 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   ingress sends `/` to the API) unless it starts with a page prefix (`/varsel...`), which must then
   be listed beside the six `*-api` entries, since Traefik's Prefix match is character-wise. A new
   page needs its directory in `demo/pnpm-workspace.yaml`'s `packages`, its build and manifest `COPY` in
-  `demo/Dockerfile`'s node stage and its `dist` `COPY`, its prefix and its `-api`
+  `demo/Dockerfile`'s node stage, its `dist` `COPY` and its entry in `web.PAGES`, its prefix and its `-api`
   sibling in both environments' ingress lists and in `routing_render.sh` there, and, if gated, its
-  prefix in `sso.PROTECTED_PREFIXES` and `sso-true.conf`; `test_web_image.py` and
+  prefix in `sso.PROTECTED_PREFIXES`; `test_web_image.py` and
   `routing_render.sh` fail on the halves they can see. The web build's layer cache is off in
   `ci.yml`: gha-docker has no cache scope input, so two cached images in one run overwrite each
   other's cache index.
@@ -206,9 +211,8 @@ gh workflow run cd.yml --repo entur/smart-avvik-deployment-config \
   deployment, compare the `<script src>` against what the server serves before debugging anything
   else.** So `assets/` (Vite writes only content-hashed names there) is `immutable` for a year and
   everything else — `index.html`, the PWA's manifest/service worker/icons, `/eval`'s notebooks — is
-  `no-cache`, which means "ask first", not "do not store": nginx does this for the pages
-  (`demo/nginx/default.conf.template`) and `main._VersionedStaticFiles`, never plain
-  `StaticFiles`, for `/eval`. Two things this got wrong first and
+  `no-cache`, which means "ask first", not "do not store": `static_files._VersionedStaticFiles`,
+  never plain `StaticFiles`, does this for the pages (web.py) and for `/eval` (main). Two things this got wrong first and
   `test_static_cache.py` caught: the header must be set on the response `file_response` **returns**
   (it decides "not modified" internally, and a 304 without `Cache-Control` re-enters heuristic
   caching on the very request meant to prevent it), and the mount root must be **resolved** —

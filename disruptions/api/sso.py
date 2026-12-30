@@ -81,9 +81,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 logger = logging.getLogger(__name__)
 
 # The gated surfaces. Matching is per path segment (see _is_protected), and /auth/* is public by
-# construction — it is how a session comes to exist. Where the web image serves the pages, the
-# page entries are gated by nginx instead (demo/nginx/sso-true.conf; test_web_image.py keeps the
-# two lists equal).
+# construction — it is how a session comes to exist. Where the web image serves the pages, web.py
+# gates the page entries on the cookie's presence, from this same list.
 PROTECTED_PREFIXES = (
     "/historikk",
     "/historikk-api",
@@ -247,7 +246,7 @@ def _gate(scope: Scope) -> Response | None:
     response = JSONResponse({"detail": "sso_required"}, status_code=401)
     if cookie:
         # A cookie that no longer verifies (expired, or signed before SSO_SESSION_SECRET rotated)
-        # goes, or the web image's nginx, which only sees that a cookie exists, keeps serving the
+        # goes, or the web image (web.py), which only sees that a cookie exists, keeps serving the
         # page shell; without it the next page load is sent to login.
         response.delete_cookie(_COOKIE_NAME, path="/")
     return response
@@ -316,9 +315,9 @@ def _safe_next(value: str) -> str:
 def _next_with_query(request: Request, next: str) -> str:
     """``next`` plus every other query parameter, as ``next``'s own query.
 
-    The web image's nginx sends a signed-out browser here as ``?next=<path>&<the page's query>``,
-    because it cannot URL-encode the query into ``next`` the way ``_gate`` does. /demo's shareable
-    links carry four parameters."""
+    The web image's nginx sent a signed-out browser here as ``?next=<path>&<the page's query>``,
+    because it could not URL-encode the query into ``next`` the way ``_gate`` and web.py do. Kept
+    for links in that form. /demo's shareable links carry four parameters."""
     extra = [(k, v) for k, v in request.query_params.multi_items() if k != "next"]
     if not extra:
         return next
