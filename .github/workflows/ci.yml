@@ -250,13 +250,14 @@ jobs:
     with:
       image_artifact: ${{ needs.docker.outputs.image_artifact }}
 
-  # The front-ends, served by nginx. Context is demo/, one npm workspace holding every app.
-  # Those builds run `tsc -b`, so a TypeScript error fails this build.
+  # The front-ends, served by disruptions/api/web.py on the API's distroless base. Context is the
+  # repo root, cut down by demo/Dockerfile.dockerignore. The app builds run `tsc -b`, so a
+  # TypeScript error fails this build.
   docker-web:
     needs: [test, docker-lint-web]
     uses: entur/gha-docker/.github/workflows/build.yml@v1
     with:
-      context: demo
+      context: .
       dockerfile: demo/Dockerfile
       image_name: smart-avvik-web
       # Served at /varsel/version.txt; the deploy smoke compares it with the deployed tag.
@@ -267,7 +268,7 @@ jobs:
       cache: "off"
       authenticate: false
 
-  # Runs the web image and checks routes, cache headers and the SSO gate (demo/nginx/check.sh).
+  # Runs the web image and checks routes, cache headers and the SSO gate (demo/check.sh).
   docker-web-check:
     needs: [docker-web]
     runs-on: ubuntu-24.04
@@ -281,7 +282,7 @@ jobs:
           name: ${{ needs.docker-web.outputs.image_artifact }}
           path: /tmp
       - run: docker load -i /tmp/${{ needs.docker-web.outputs.image_artifact }}.tar
-      - run: demo/nginx/check.sh ${{ needs.docker-web.outputs.image_artifact }}
+      - run: demo/check.sh ${{ needs.docker-web.outputs.image_artifact }}
 
   docker-scan-web:
     needs: [docker-web]

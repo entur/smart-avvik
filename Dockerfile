@@ -1,7 +1,7 @@
 # Image for the /disruptions API.
 #
 # The front-ends (/demo, /varsel, /historikk, /rushhistorikk, /meldinger, /rushvarsel) are not in
-# this image: demo/Dockerfile builds them into their own nginx image, and the ingress routes their
+# this image: demo/Dockerfile builds them into their own image (web.py), and the ingress routes their
 # prefixes there. The one static surface left here is /eval, whose marimo snapshots run BigQuery
 # under a developer's ADC, so they are rendered offline and committed under
 # disruptions/api/eval_static/ (see export_eval.sh).

@@ -69,7 +69,7 @@ Namespace is `smart-avvik` everywhere, with three Helm releases:
 |---|---|---|
 | `smart-avvik` | `helm/smart-avvik`, `smart-avvik` | the API and the poller; owns the public ingress |
 | `smart-avvik-worker` | `helm/smart-avvik`, `smart-avvik` | webhook delivery, one replica, no ingress |
-| `smart-avvik-web` | `helm/smart-avvik-web`, `smart-avvik-web` | nginx serving the six front-ends; owns the gateway's internal ingress |
+| `smart-avvik-web` | `helm/smart-avvik-web`, `smart-avvik-web` | web.py serving the six front-ends; owns the gateway's internal ingress |
 
 The public ingress sends the page prefixes (`/varsel`, `/historikk`, `/rushvarsel`,
 `/rushhistorikk`, `/meldinger`, `/demo`) and `/notification-api` to `smart-avvik-web`, which serves

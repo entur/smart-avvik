@@ -1,6 +1,6 @@
 """Checks for how long a browser may keep the API's static files (/eval, via _VersionedStaticFiles).
 
-The front-ends are served by their own nginx image, whose cache policy demo/nginx/check.sh checks.
+The front-ends are served by web.py with the same class (test_web.py, and demo/check.sh on the image).
 This suite keeps the class honest for what the API still mounts, over a Vite-shaped temp directory
 so it does not depend on any generated output being present.
 

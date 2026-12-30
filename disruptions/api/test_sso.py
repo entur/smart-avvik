@@ -192,7 +192,7 @@ def test_api_fetch_gets_401():
 
 
 def test_a_401_clears_a_cookie_that_no_longer_verifies():
-    """nginx gates the pages on the cookie's presence only (demo/nginx/sso-true.conf), so a cookie
+    """The web image (web.py) gates the pages on the cookie's presence only, so a cookie
     signed before SSO_SESSION_SECRET rotated must go, or the next page load serves the shell again
     instead of sending the browser to login."""
     client = _app()
@@ -302,8 +302,8 @@ def test_login_with_live_session_skips_auth0():
 
 
 def test_login_carries_the_pages_query_into_next():
-    """nginx (demo/nginx/sso-true.conf) can't encode the query into `next`, so it sends it beside
-    it; /demo's shareable links must survive the login round trip."""
+    """The nginx web image could not encode the query into `next`, so it sent it beside it; links
+    in that form, as /demo's shareable ones, must survive the login round trip."""
     client = _app()
     with _env(**_ENV_ON):
         response = client.get(
@@ -582,7 +582,7 @@ def test_main_wires_the_gate():
         assert response.status_code == 302
         assert response.headers["location"].startswith(f"https://{_DOMAIN}/authorize?")
         # The middleware answers before any route, so the API gates the page path too, though
-        # nginx serves the page itself.
+        # the web image serves the page itself.
         response = client.get("/historikk", headers={"accept": "text/html"})
         assert response.status_code == 302
         assert response.headers["location"].startswith("/auth/login")

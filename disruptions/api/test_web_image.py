@@ -1,15 +1,15 @@
-"""Guards on the front-ends' nginx image (demo/Dockerfile, demo/nginx/) against the code it mirrors.
+"""Guards on the front-ends' image (demo/Dockerfile, web.py) against the code it depends on.
 
 Each of these can drift without any test in its own place noticing:
 
 1. The API image growing the front-ends back. They are the web image's alone.
-2. Where each bundle lands. nginx serves /srv/smart-avvik/<dir>, and that directory must be the
-   app's Vite `base`, or every asset URL in its index.html 404s.
-3. The dev icon swap: every name in demo/nginx/swaps-dev.conf must be a file make_icons.py wrote.
-4. The SSO page gate: demo/nginx/sso-true.conf against sso.PROTECTED_PREFIXES.
+2. Where each bundle lands. web.py serves /srv/smart-avvik/<page> for each of web.PAGES, and that
+   directory must be the app's Vite `base`, or every asset URL in its index.html 404s.
+3. The dev icon swap: every name in web.DEV_ICONS must be a file make_icons.py wrote.
+4. What the image ships: web.py's sibling modules, and the `web` dependency group.
 
-Read as text and ASTs, not imported: main pulls in every client library, and nothing here needs it
-to run. demo/nginx/check.sh covers the image's behaviour; this covers its sources.
+Read as text and ASTs, not imported. test_web.py covers web.py's behaviour, and demo/check.sh the
+built image's.
 
 Run: uv run python test_web_image.py  (or pytest)
 """
@@ -76,7 +76,7 @@ def test_the_apps_are_one_pnpm_workspace():
     declared: dict[str, list[str]] = {}
     for app in apps:
         assert not (_DEMO / app / "package-lock.json").exists(), app
-        assert f"COPY {app}/package.json {app}/" in (_DEMO / "Dockerfile").read_text(), app
+        assert f"COPY demo/{app}/package.json {app}/" in (_DEMO / "Dockerfile").read_text(), app
         manifest = json.loads((_DEMO / app / "package.json").read_text())
         for section in ("dependencies", "devDependencies"):
             for name, spec in manifest.get(section, {}).items():
@@ -106,61 +106,62 @@ def test_every_bundle_is_served_at_its_vite_base():
         assert out.group(1) == "dist", (app, out.group(1))
         built[app] = base.group(1)
     assert copies == built, (copies, built)
+    pages = _assigned_literal(_API / "web.py", "PAGES")
+    assert sorted(pages) == sorted(copies.values()), (pages, copies)
 
 
 def test_the_dev_icon_swap_names_real_files():
-    conf = (_DEMO / "nginx" / "swaps-dev.conf").read_text()
-    swaps = dict(
-        re.findall(r"^location = /varsel/(\S+) \{.*try_files /varsel/(\S+) =404; \}$", conf, re.MULTILINE)
-    )
+    swaps = _assigned_literal(_API / "web.py", "DEV_ICONS")
     assert len(swaps) == 7, swaps
     public = _DEMO / "avviksvarsel" / "public"
-    for prd_name, dev_name in swaps.items():
+    for prd_path, dev_path in swaps.items():
+        prd_name = prd_path.removeprefix("/varsel/")
+        dev_name = dev_path.removeprefix("/varsel/")
+        assert prd_name != prd_path and dev_name != dev_path, (prd_path, dev_path)
         assert "-dev" in dev_name and "-dev" not in prd_name, (prd_name, dev_name)
         assert (public / prd_name).is_file(), prd_name
         assert (public / dev_name).is_file(), dev_name
 
 
-def test_the_nginx_page_gate_covers_exactly_the_sso_pages():
-    prefixes = _assigned_literal(_API / "sso.py", "PROTECTED_PREFIXES")
-    pages = sorted(p.lstrip("/") for p in prefixes if not p.endswith("-api"))
-    conf = (_DEMO / "nginx" / "sso-true.conf").read_text()
-    gate = re.search(r"^location ~ \^/\(([\w|]+)\)\(/\|\$\) \{$", conf, re.MULTILINE)
-    assert gate, "sso-true.conf has no gated location"
-    assert sorted(gate.group(1).split("|")) == pages, (gate.group(1), pages)
-    # The cookie the gate looks for is the one sso.py sets.
-    cookie = _assigned_literal(_API / "sso.py", "_COOKIE_NAME")
-    assert f"$cookie_{cookie} = \"\"" in conf, cookie
+def _sibling_imports(module: str) -> set[str]:
+    """The disruptions/api modules `module` imports, directly or through each other."""
+    found, todo = set(), [module]
+    while todo:
+        tree = ast.parse((_API / f"{todo.pop()}.py").read_text())
+        names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        names |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+        for name in names:
+            if name not in found and (_API / f"{name}.py").is_file():
+                found.add(name)
+                todo.append(name)
+    return found
 
 
-def test_the_gate_is_included_after_the_assets_and_switched_by_sso_required():
-    """Regex locations match in file order: included before the assets location, the gate would
-    send every bundle request of a signed-out browser to login."""
-    template = (_DEMO / "nginx" / "default.conf.template").read_text()
-    assets = template.index("location ~ ^/[^/]+/assets/")
-    include = template.index("include /etc/nginx/smart-avvik/sso-${SSO_REQUIRED}.[c]onf;")
-    assert assets < include
+def test_the_image_ships_what_web_imports():
+    """web.py runs on the distroless base with only its own COPY lines and the `web` group: a
+    sibling module it needs but the image leaves out fails at startup, not in CI's tests."""
+    siblings = sorted(_sibling_imports("web") - {"web"})
+    assert siblings == ["logging_setup", "sso", "static_files"], siblings
     dockerfile = (_DEMO / "Dockerfile").read_text()
-    assert re.search(r"^ENV SSO_REQUIRED=true$", dockerfile, re.MULTILINE), "the gate must default on"
-    assert "nginx/sso-true.conf" in dockerfile
+    shipped = re.search(r"^COPY (disruptions/api/\S+(?: disruptions/api/\S+)*) \./$", dockerfile, re.MULTILINE)
+    assert shipped, "demo/Dockerfile copies no module from disruptions/api"
+    names = sorted(Path(p).stem for p in shipped.group(1).split())
+    assert names == sorted(["web", *siblings]), names
+    ignore = (_DEMO / "Dockerfile.dockerignore").read_text().splitlines()
+    for name in names:
+        assert f"!disruptions/api/{name}.py" in ignore, name
+    assert "--only-group web" in dockerfile
+    assert re.search(r'^CMD \["-m", "uvicorn", "web:app"', dockerfile, re.MULTILINE)
+    # The runtime is the distroless Python base, pinned by digest. Not compared with the root
+    # Dockerfile's: Dependabot bumps each directory in its own PR.
+    base = re.findall(r"^FROM (gcr\.io/distroless/python3\S*)", dockerfile, re.MULTILINE)
+    assert len(base) == 1 and "@sha256:" in base[0], base
 
 
-def test_nginx_reads_sso_required_as_the_api_does():
-    """sso.required() accepts several spellings; the template includes sso-${SSO_REQUIRED}.conf,
-    which only exists for "true". sso-required.envsh reduces the value first, so a spelling the
-    API reads as on can't leave the pages ungated while their APIs answer 401."""
-    truthy = _assigned_literal(_API / "sso.py", "_TRUTHY")
-    script = (_DEMO / "nginx" / "sso-required.envsh").read_text()
-    on = re.search(r"^\s*([\w|]+)\) SSO_REQUIRED=true ;;$", script, re.MULTILINE)
-    assert on, "sso-required.envsh has no case arm setting SSO_REQUIRED=true"
-    assert sorted(on.group(1).split("|")) == sorted(truthy), (on.group(1), truthy)
-    # Sourced only if executable, and only before the templates are rendered (20-envsubst-...).
-    install = re.search(
-        r"^COPY --chmod=0755 nginx/sso-required\.envsh /docker-entrypoint\.d/(\d+)-[\w.-]+\.envsh$",
-        (_DEMO / "Dockerfile").read_text(),
-        re.MULTILINE,
-    )
-    assert install and int(install.group(1)) < 20, "sso-required.envsh must run before 20-envsubst"
+def test_the_gate_defaults_on():
+    """check.sh always sets SSO_REQUIRED, so only this sees the image's own default."""
+    dockerfile = (_DEMO / "Dockerfile").read_text()
+    assert re.findall(r"^ENV SSO_REQUIRED=(\S+)$", dockerfile, re.MULTILINE) == ["true"]
 
 
 def _run():

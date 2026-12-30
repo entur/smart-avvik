@@ -78,6 +78,15 @@ api = [
     # `uv sync` can run test_tracing_setup.py's propagation check.
     "opentelemetry-instrumentation-threading>=0.65b0",
 ]
+# The web image's runtime deps (disruptions/api/web.py, demo/Dockerfile installs exactly this group).
+# The same entries as in `api`, so both images run the versions uv.lock pins.
+web = [
+    # sso.py imports it; starlette comes with it.
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
+    "uvloop>=0.23.0; sys_platform != 'win32'",
+    "httptools>=0.9.0",
+]
 
 [tool.uv]
 # `api` is a *default* group, so `uv sync` on its own is enough: an IDE pointed at .venv resolves

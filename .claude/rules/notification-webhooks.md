@@ -989,7 +989,7 @@ means the root `CLAUDE.md` or a sibling file in `.claude/rules/`.
   2026-09-09 — this is a public API:
   **`/notification-api/v1` appears in the public `/docs`**, since `docs_url` is FastAPI's default, and
   unlike Rushvarsel nothing here asks for the product to be unmentioned. Since 2026-12-01 the app
-  host's ingress sends `/notification-api` to nginx, which answers `404`, so the routes `/docs`
+  host's ingress sends `/notification-api` to the web release, which answers `404`, so the routes `/docs`
   lists work only through the Apigee proxy (`docs/integrations/notification-api.md`, Environments).
   The prefix is deliberately
   **not** in `sso.PROTECTED_PREFIXES`: that gate answers an unconfigured deployment with 503 and an

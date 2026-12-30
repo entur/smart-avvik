@@ -13,7 +13,7 @@ trained bus operators** (RUT, KOL, SKY, ATB, TRO, NOR, OST, FIN, MOR). React 19 
 Two variants: the Entur-branded default, and an **unbranded one at `?brand=none`** — see
 [Brands](#brands).
 
-Served at **`/varsel`** by the web image's nginx (`demo/Dockerfile`); data + push endpoints are
+Served at **`/varsel`** by the web image (`disruptions/api/web.py`, `demo/Dockerfile`); data + push endpoints are
 **`/varsel-api`** (implemented in `disruptions/api/varsel.py`). This directory builds into `dist/`.
 
 ## How it works
@@ -175,7 +175,7 @@ pnpm dev               # Vite dev server, proxying /varsel-api -> localhost:8000
 ```
 
 Push requires a secure context; `localhost` counts, so end-to-end push works locally in Chrome.
-To check the production bundle itself, build the web image and run it (`demo/nginx/check.sh`
+To check the production bundle itself, build the web image and run it (`demo/check.sh`
 shows how); the API no longer serves the pages.
 
 ## Per-alert feedback (privacy gated)

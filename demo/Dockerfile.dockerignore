@@ -1,0 +1,15 @@
+# For demo/Dockerfile, whose build context is the repo root. BuildKit reads this file in place of
+# the root .dockerignore (which keeps demo/ out of the API image).
+*
+!demo/
+!disruptions/api/web.py
+!disruptions/api/sso.py
+!disruptions/api/static_files.py
+!disruptions/api/logging_setup.py
+!pyproject.toml
+!uv.lock
+demo/huskehjulet/
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/.DS_Store
